@@ -22,7 +22,7 @@ For rifles, shotguns and submachine guns the mod uses the game's own one-handed 
 - The one-handed pump takes about 1.8 seconds per shot, much longer than with two hands. `ReloadOneHanded=0` pumps and reloads with both hands.
 - The other shotguns load by themselves or are opened to load, so there is nothing to pump.
 - Lying down, both hands stay on the gun: the game has no one-handed poses for that.
-- Close behind a chest-high wall the game aims over it from the shoulder.
+- Next to a wall, a fence or a car the gun stays in one hand at chest height. The game would bring it to the shoulder there, with both hands.
 - Small submachine guns use the game's one-handed poses for small guns.
 
 Until you press the key for the first time everything is as in the normal game. If your left hand holds something, the gun is held with
@@ -74,11 +74,12 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 
 | The log says | Meaning |
 |---|---|
-| `One Handed On Demand 1.0.0: running, key F3 ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
+| `One Handed On Demand 1.0.0 (built ...): running, key F3 ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
 | `switched to one hand`, `switched to two hands` | You pressed the key |
 | `one hand while ...`, `one-handed poses while ...`, `left hand off the gun`, `aimed from the hip`, `shot with two hands` | The mod told the game so (written once each) |
 | `one-handed poses while aiming (long gun, kind ...)`, `the game took poses ..., animation ...` | The one-handed pose was asked for, and the game used one |
 | `one hand for step ... of the gun` | The game pumps or reloads with one hand |
+| `a movement for one hand between two weapon states`, `at a wall, the left arm stays down` | The mod used a one-handed animation where the game would have used both hands |
 | `the game has no one-handed poses while ...` | Both hands stay on the gun in that moment |
 | `gun 0x...`, `left to the game in weapon state ...` | Which gun it was, and when the mod left it alone |
 | `settings from ...` | The ini that is used. It should have the same name as the `.asi`; if there is none, another `OneHanded*.ini` next to it is taken |
