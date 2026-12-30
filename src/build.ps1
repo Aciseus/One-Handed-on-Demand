@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-# Required Notice: Copyright (c) 2026 The One Handed On Demand author(s)
-
+# Required Notice: Copyright (c) 2026 The One Handed On Demand authors
+# Builds ..\OneHandedOnDemand.asi. Needs Visual Studio 2022 or 2026 with the C++ workload.
+#   powershell -ExecutionPolicy Bypass -File src\build.ps1
 $ErrorActionPreference = 'Stop'
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

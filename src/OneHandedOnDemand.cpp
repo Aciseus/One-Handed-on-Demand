@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Required Notice: Copyright (c) 2026 The One Handed Hipfire authors
+// Required Notice: Copyright (c) 2026 The One Handed On Demand authors
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -33,26 +33,55 @@ static const Target kPose = {0x700390, 6, 29, {0x41, 0x57, 0x41, 0x56, 0x41, 0x5
 static const Target kAsk = {0x365E920, 6, 29, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x44, 0x8B, 0xB9, 0x98, 0x00, 0x00, 0x00, 0x41, 0x8D, 0x47, 0xFF}};
 // Puts the left hand on the gun.
 static const Target kLeftHand = {0x43C2100, 6, 28, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x38, 0x02, 0x00, 0x00, 0xC5, 0x78, 0x29, 0xB4, 0x24, 0x20, 0x02, 0x00, 0x00}};
+// Looks a question up in the table of poses, and in the one of animations. Both work on a copy of the question.
+static const Target kFindPose = {0x1075FB0, 5, 27, {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0x98, 0x00, 0x00, 0x00, 0x48, 0xC7, 0x44, 0x24, 0x20, 0x12, 0x00, 0x00, 0x00, 0x4C, 0x89, 0xC7, 0x48, 0x89, 0xCE}};
+static const Target kFindMove = {0x36782B0, 5, 27, {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0x98, 0x00, 0x00, 0x00, 0x48, 0xC7, 0x44, 0x24, 0x20, 0x12, 0x00, 0x00, 0x00, 0x4C, 0x89, 0xC6, 0x8B, 0x5A, 0x04}};
+// Answers a condition of the steps a gun goes through (pump, bolt, magazine): whether one arm of a person is in use and the other is not.
+static const Target kArmInUse = {0x204C0D0, 5, 22, {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xD0, 0x8B, 0x51, 0x10, 0x48, 0x89, 0xCF, 0x48, 0x89, 0xC1, 0xE8}};
+// Fills in what the table of those steps asks: the gun, the step, with how many hands.
+static const Target kAskStep = {0x366EE80, 6, 29, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x44, 0x8B, 0x79, 0x60, 0x41, 0x8D, 0x47, 0xFF, 0x83, 0xF8, 0x0A}};
 // What the mod asks the game itself: the person of a part, their weapons, the player's data, one bit of a condition, one more condition.
 static const uintptr_t kPersonOf = 0x4DB7A60, kWeaponsOf = 0x51CADA0, kPlayerOf = 0x4D9F7C0, kSetBit = 0x53A0550, kAddCondition = 0x5392FB0, kAllAngles = 0x61668D0;
-// The arms of a person, and the game's store of tables.
-static const uintptr_t kArmsOf = 0x4F12500, kTables = 0xA952388;
+// The arms of a person, the game's store of tables, the person a condition is about, the hand that holds the gun, a look into the table of steps.
+static const uintptr_t kArmsOf = 0x4F12500, kTables = 0xA952388, kPersonIn = 0x4E6EA00, kGunHand = 0xBCF100, kFindStep = 0x366EFA0;
 
-// The table that says which poses there are for a gun ("weaponsweeps"). The twelfth thing it asks is what else the hands are doing. For
-// "nothing" a rifle, a shotgun or a submachine gun only gets poses with both hands; for "carrying" it gets the ones for one hand.
-static const uint32_t kPoseTable = 0xCDF20891, kNothing = 0xE4DF46D5, kCarrying = 0x59AF33BB;
-static const unsigned kHandsAsked = 11;
+// Two tables decide how a gun is held: the first says which poses there are ("weaponsweeps"), the second which animations go with them.
+// Both ask the same things, among them the kind of gun and what the hands are doing. With a gun out the hands are "in combat", and for
+// that a rifle only has poses with both hands; for "carrying" it has the ones for one hand. The second table takes over the answers
+// to the first one, so they always fit together.
+static const uint32_t kPoseTable = 0xCDF20891, kMoveTable = 0x62ED4771, kCarrying = 0x59AF33BB;
+static const unsigned kKindAsked = 1, kStateAsked = 2, kPersonAsked = 3, kStanceAsked = 6, kHandsAsked = 11;
+static const uint32_t kPlayer = 0x6F0783F5, kCrouching = 0xE6612D14, kLying = 0x5BEE0E55;
+// The hands are free for the mod: nothing, combat, one without a known name that is there with a gun out, injured, three more that no
+// table has poses for. All the others (cover, handcuffs, a real load, ...) are left to the game.
+static const uint32_t kFreeHands[] = {0xE4DF46D5, 0x57779727, 0xC86E3E8C, 0xE04AF11C, 0x42CBED84, 0x03848ACF, 0xBA1F4C6D};
+// Long guns: rifles, submachine guns, shotguns, one without a known name, bullpups. Each keeps its own kind in the question. The game
+// starts another animation at once when the hands change, but not when the kind of gun or the weapon state does: with another kind the
+// new pose is put over the old animation, and that twists the arms. The small submachine guns have an animation of their own for every state.
+static const uint32_t kSmallSmg = 0xE13822EB, kLongKinds[] = {0x2CA88393, kSmallSmg, 0xB4868845, 0x562EF476, 0x4FDDB83D};
+// The steps of a gun (pump, bolt, magazine) have an answer for one hand while the other one is in use.
+static const uint32_t kStepTable = 0x793FADAF, kOneHandAlone = 0x2142571B, kOneHandUp = 0x4E82E5BD, kBothHands = 0x04C45125, kNoAnswer = 0xE4DF46D5;
+static const uint32_t kOnlyLeftInUse = 0xE2FE94EC, kOnlyRightInUse = 0x1F6EB424, kRight = 0xB8CCC339;
+static const uint32_t kPump = 0x1640B015;
+static const unsigned kStepAsked = 4, kGripAsked = 5;
+// The way from what is found in the two tables to the poses and the animations.
+static const uintptr_t kPoseFound = 0x1075F40, kPoses = 0x1075EB0, kMoveFound = 0x20C0360, kMoves = 0xFD510;
 
 static const uint32_t kOneHanded = 0x621CB850;
 static const uint32_t kHold = 0x981F195B;
 // Hold, then Aim, AimSupp, AimRelaxed, AimPassive, AimPrimed, two without a known name, ReadyFire, ReadyFireSupp, ReadyAim,
-// ReadyAimSupp, AimScope, ReadyFireScope. Not the reload states: those need both hands.
+// ReadyAimSupp, AimScope, ReadyFireScope. Only for long guns: two without a known name, in which the gun is held up and not at the
+// target, and Reload, ReloadSupp, ReloadHold.
+static const uint32_t kReadyFire = 0xEC779593, kReadyFireSupp = 0x414A6D43, kReadyAim = 0x3741840E, kReadyAimSupp = 0xEA351A7B, kReadyFireScope = 0x09239338, kReload = 0x5DA46B68, kReloadSupp = 0x4A79916B, kReloadHold = 0xAE2016C6, kUp = 0x19B350AA, kUpSupp = 0x82558548;
 static const struct { uint32_t state; const char* name; } kStates[] = {
     {kHold, "carrying"}, {0xB01E2F36, "aiming"}, {0x685AA5CD, "firing"}, {0x374DA6E4, "aiming, relaxed"}, {0xEB797090, "aiming, passive"},
-    {0x9340093C, "aiming, primed"}, {0xD6EA9657, "D6EA9657"}, {0x2739E59B, "2739E59B"}, {0xEC779593, "getting ready to fire"}, {0x414A6D43, "getting ready to fire on"},
-    {0x3741840E, "getting ready to aim"}, {0xEA351A7B, "getting ready to aim on"}, {0x1F007C10, "aiming through the scope"}, {0x09239338, "getting ready to fire through the scope"}};
+    {0x9340093C, "aiming, primed"}, {0xD6EA9657, "D6EA9657"}, {0x2739E59B, "2739E59B"}, {kReadyFire, "getting ready to fire"}, {kReadyFireSupp, "getting ready to fire on"},
+    {kReadyAim, "getting ready to aim"}, {kReadyAimSupp, "getting ready to aim on"}, {0x1F007C10, "aiming through the scope"}, {kReadyFireScope, "getting ready to fire through the scope"},
+    {kUp, "holding it up"}, {kUpSupp, "holding it up, firing"}, {kReload, "reloading"}, {kReloadSupp, "reloading, firing"}, {kReloadHold, "reloading, carrying"}};
+// How far into this list the mod goes: a sniper rifle is only carried with one hand.
+static const int kCarried = 1, kAimed = 14, kHeldUp = 16, kReloaded = int(std::size(kStates));
 
-static const Hash kPistol = 0x18D5FA97, kStunGun = 0x29268262, kHeavy = 0xA27A4F9F, kThrown = 0x5C4C5883, kMelee = 0xD49321D4, kSniper = 0xB7BBD827;
+static const Hash kPistol = 0x18D5FA97, kRevolver = 0xBE5B8969, kStunGun = 0x29268262, kHeavy = 0xA27A4F9F, kThrown = 0x5C4C5883, kMelee = 0xD49321D4, kSniper = 0xB7BBD827;
 
 // ---- State ----
 
@@ -61,23 +90,25 @@ static HMODULE self;
 enum Mode { Normal, OneHand, TwoHands };
 struct Bind { DWORD key = 0; bool ctrl = false, shift = false, alt = false; };
 
-static wchar_t ini[MAX_PATH];
+static wchar_t ini[MAX_PATH], usualIni[MAX_PATH];
 static struct Settings {
     Bind key{VK_F3}, normalKey;
     int start = Normal;
-    bool whenHandBusy = true, pistolsFromHip = true, pistolsTwoHands = true;
+    bool whenHandBusy = true, pistolsFromHip = true, pistolsTwoHands = true, reloadOneHanded = true;
 } set;
 static Mode mode = Normal;
 
-static std::atomic<bool> oneHand, handFree, fromHip, toAim, carry, aimToo, leaving;
-static std::atomic<int> inside;
-static std::atomic<unsigned> hipped, aimed, armLeft, posed[std::size(kStates)], asked[std::size(kStates)];
+static std::atomic<bool> oneHand, handFree, fromHip, toAim, carry, steps, leaving;
+static std::atomic<ULONGLONG> lyingUntil;  // seen lying down with a long gun: the game asks at every update, so this is soon out of date
+static std::atomic<int> inside, reach{kCarried};
+static std::atomic<unsigned> hipped, aimed, armLeft, posed[std::size(kStates)], asked[std::size(kStates)], without[std::size(kStates)];
 static std::atomic<uint32_t> otherState, otherUse;  // the last state that was left alone while one hand was on; what the hands were doing
+static std::atomic<uint32_t> kindSeen, posesNow[std::size(kStates)], movesNow[std::size(kStates)], stepSeen;  // the kind of gun, the poses and animations the game took, a step with one hand
 struct Inside { Inside() { ++inside; } ~Inside() { --inside; } };
 
 template <typename... A>
 static void log(const char* format, A... args) {
-    char text[256];
+    char text[320];
     std::snprintf(text, sizeof text, format, args...);
     logLine(text);
 }
@@ -91,8 +122,8 @@ static bool known(const Target& f) {
 
 // ---- Hooks: the loader's, or the mod's own where the loader has none ----
 
-static struct Jump { LONG64* at; LONG64 was, is; } jumps[6];
-static int jumpCount, loadersHooks[6], loadersCount;
+static struct Jump { LONG64* at; LONG64 was, is; } jumps[10];
+static int jumpCount, loadersHooks[10], loadersCount;
 static SRWLOCK jumpLock = SRWLOCK_INIT;
 
 static char* pageNear(char* at) {
@@ -218,18 +249,25 @@ static bool isPlayer(const char* person) {
     return person && reinterpret_cast<IsPlayer>(game(kIsPlayer.at))(*reinterpret_cast<const uint32_t*>(person + 0x9C));
 }
 
-// The place of the weapon state in the list, or -1 where the gun is left to the game.
+static bool lying() { return lyingUntil > GetTickCount64(); }
+
+// The place of the weapon state in the list, or -1 where the gun is left to the game. Lying down there are only poses with both hands.
 static int counts(uint32_t state) {
+    if (lying()) return -1;
     if (state == kHold) return carry ? 0 : -1;
-    for (int i = 1; aimToo && i < int(std::size(kStates)); ++i) if (kStates[i].state == state) return i;
+    for (int i = 1; i < reach; ++i) if (kStates[i].state == state) return i;
     otherState = state;
     return -1;
 }
 
-// The same for the state the player is in now.
-static int countsNow(uint32_t who) {
+// The state of the player and their gun: 0xD8 where they are, 0xE0 the kind of gun, 0xE8 the weapon state.
+static char* stateOf(uint32_t who) {
     const char* const player = reinterpret_cast<const char* (*)(uint32_t)>(game(kPlayerOf))(who);
-    const char* const state = player ? *reinterpret_cast<const char* const*>(player + 0x1EB0) : nullptr;
+    return player ? *reinterpret_cast<char* const*>(player + 0x1EB0) : nullptr;
+}
+
+static int countsNow(uint32_t who) {
+    const char* const state = stateOf(who);
     return state ? counts(*reinterpret_cast<const uint32_t*>(state + 0xE8)) : -1;
 }
 
@@ -291,27 +329,127 @@ static void poseSeen(char* part, char how) {
     ++posed[at];
 }
 
-static const char* poseTable() {
+static uint32_t at32(const char* of, uintptr_t place) { return *reinterpret_cast<const uint32_t*>(of + place); }
+static bool isLong(uint32_t kind) { return std::find(std::begin(kLongKinds), std::end(kLongKinds), kind) != std::end(kLongKinds); }
+
+// A table in the game's store, by its name.
+static const char* tableNamed(uint32_t name, uintptr_t list) {
     struct Entry { uint32_t name; const char* table; };
     const char* const tables = *reinterpret_cast<const char* const*>(game(kTables));
-    const Entry* const e = tables ? *reinterpret_cast<const Entry* const*>(tables + 0x98) : nullptr;
-    for (unsigned i = 0; e && i < *reinterpret_cast<const uint16_t*>(tables + 0xA0); ++i) if (e[i].name == kPoseTable && e[i].table) return e[i].table + 0x50;
+    const Entry* const e = tables ? *reinterpret_cast<const Entry* const*>(tables + list) : nullptr;
+    for (unsigned i = 0; e && i < *reinterpret_cast<const uint16_t*>(tables + list + 8); ++i) if (e[i].name == name) return e[i].table;
     return nullptr;
 }
 
 struct Asked { uint32_t room, count, is[18]; };
+struct StepAsked { uint32_t room, count, is[11]; };
+
+static bool withOneHand(const Asked* what) { return handFree && what->count == std::size(what->is) && what->is[kPersonAsked] == kPlayer && what->is[kHandsAsked] == kCarrying; }
+
+// For a few states the game's tables have a pose for one hand but an animation for both, or no pose for one hand at all. There the look
+// into the tables is done with the closest state that has both. Only the copy for the look changes, the game's own state does not.
+static bool closest(Asked& what, bool animation) {
+    uint32_t &state = what.is[kStateAsked], &hands = what.is[kHandsAsked];
+    const uint32_t kind = what.is[kKindAsked], was = state;
+    const bool crouching = what.is[kStanceAsked] == kCrouching, smallSmg = kind == kSmallSmg;
+    if (!isLong(kind)) return false;
+    if (state == kReadyAimSupp) state = smallSmg ? kReadyFireSupp : kReadyFireScope;
+    else if (!smallSmg && (state == kReadyFire || state == kReadyFireSupp || state == kReadyAim)) state = kReadyFireScope;
+    else if (!smallSmg && crouching && state == kUp) state = kReload;
+    else if (!smallSmg && crouching && state == kUpSupp) state = kReloadSupp;
+    // Walking while the gun is loaded: the poses are right, but the animations next to them are for both hands.
+    else if (animation && state == kReloadHold && (!smallSmg || crouching)) state = kReloadSupp, hands = kNoAnswer;
+    return state != was;
+}
+
+typedef const char* (*Find)(const char*, const Asked*, const void*);
+typedef const char* (*Found)(const char*);
+static std::atomic<void*> findPose, findMove;
+static const char* findSeen(const std::atomic<void*>& original, const char* ofGame, uintptr_t foundBy, std::atomic<uint32_t>* now, const char* table, const Asked* what, const void* more) {
+    const Find find = own<Find>(original);
+    if (table != ofGame || !withOneHand(what)) return find(table, what, more);
+    Asked other = *what;
+    const char* const place = find(table, closest(other, now == movesNow) ? &other : what, more);
+    if (const int at = counts(what->is[kStateAsked]); place && at >= 0) if (const char* const found = reinterpret_cast<Found>(game(foundBy))(place)) now[at] = at32(found, 12);
+    return place;
+}
+static const char* findPoseSeen(const char* table, const Asked* what, const void* more) { const Inside in; return findSeen(findPose, tableNamed(kPoseTable, 0x98), kPoseFound, posesNow, table, what, more); }
+static const char* findMoveSeen(const char* table, const Asked* what, const void* more) { const Inside in; return findSeen(findMove, tableNamed(kMoveTable, 0x80), kMoveFound, movesNow, table, what, more); }
+
+// Whether the game has poses for this, and animations for them. Without that the gun is better left in both hands.
+static bool gameHas(const char* poses, const char* moves, const Asked& what) {
+    typedef const char* (*Named)(uint32_t, uint32_t);
+    alignas(32) static const char nothing[32] = {};
+    const char* place = reinterpret_cast<Find>(game(kFindPose.at))(poses, &what, nullptr);
+    const char* found = place ? reinterpret_cast<Found>(game(kPoseFound))(place) : nullptr;
+    if (!found || !reinterpret_cast<Named>(game(kPoses))(at32(found, 8), at32(found, 12))) return false;
+    place = reinterpret_cast<Find>(game(kFindMove.at))(moves, &what, nothing);
+    found = place ? reinterpret_cast<Found>(game(kMoveFound))(place) : nullptr;
+    return found && reinterpret_cast<Named>(game(kMoves))(at32(found, 8), at32(found, 12));
+}
+
 typedef uintptr_t (*Ask)(const char*, const char*, Asked*, char);
 static std::atomic<void*> ask;
 static uintptr_t askSeen(const char* table, const char* about, Asked* what, char onlyMissing) {
     const Inside in;
     const uintptr_t result = own<Ask>(ask)(table, about, what, onlyMissing);
-    if (!handFree || table != poseTable() || what->count <= kHandsAsked) return result;
+    if (!handFree || what->count != std::size(what->is)) return result;
+    const char* const poses = tableNamed(kPoseTable, 0x98);
+    const char* const moves = tableNamed(kMoveTable, 0x80);
+    if (!poses || !moves || (table != poses + 0x50 && table != moves + 0x50)) return result;
     const char* const person = *reinterpret_cast<const char* const*>(about + 0x20);
-    const int at = isPlayer(person) ? countsNow(numberOf(person)) : -1;
-    if (at < 0) return result;
-    uint32_t& hands = what->is[kHandsAsked];
-    if (hands == kNothing) hands = kCarrying, ++asked[at];
-    else if (hands && hands != kCarrying) otherUse = hands;
+    if (!isPlayer(person)) return result;
+    char* const state = stateOf(numberOf(person));
+    if (table == poses + 0x50) lyingUntil = state && isLong(at32(state, 0xE0)) && what->is[kStanceAsked] == kLying ? GetTickCount64() + 300 : 0;
+    const int at = state ? counts(at32(state, 0xE8)) : -1;
+    const uint32_t hands = what->is[kHandsAsked];
+    if (at < 0 || !hands) return result;
+    if (std::find(std::begin(kFreeHands), std::end(kFreeHands), hands) == std::end(kFreeHands)) {
+        if (hands != kCarrying) otherUse = hands;
+        return result;
+    }
+
+    Asked want = *what;
+    want.is[kHandsAsked] = kCarrying;
+    for (const auto& [n, place] : {std::pair{0u, 0xD8u}, {kKindAsked, 0xE0u}, {kStateAsked, 0xE8u}}) if (const uint32_t is = at32(state, place)) want.is[n] = is;
+    if (const uint32_t kind = at32(state, 0xE0)) kindSeen = kind;
+    if (!gameHas(poses, moves, want)) return ++without[at], result;
+    what->is[kHandsAsked] = kCarrying;
+    ++asked[at];
+    return result;
+}
+
+// Pump, bolt and magazine: while one arm is in use the game goes through these steps in another way, with their own times, and with
+// animations in which the hand with the gun does all of it.
+static bool stepsWithOneHand(const char* person) { return steps && !lying() && isPlayer(person); }
+
+typedef uintptr_t (*ArmInUse)(const char*, char*);
+static std::atomic<void*> armInUse;
+static uintptr_t armInUseSeen(const char* condition, char* about) {
+    const Inside in;
+    const uintptr_t result = own<ArmInUse>(armInUse)(condition, about);
+    const uint32_t which = at32(condition, 0x14);
+    if ((result & 0xFF) || !steps || (which != kOnlyLeftInUse && which != kOnlyRightInUse)) return result;
+    const char* const person = reinterpret_cast<const char* (*)(char*, uint32_t)>(game(kPersonIn))(about, at32(condition, 0x10));
+    if (!stepsWithOneHand(person)) return result;
+    const bool right = reinterpret_cast<uint32_t (*)(uint32_t, char)>(game(kGunHand))(numberOf(person), 0) == kRight;
+    return which == (right ? kOnlyLeftInUse : kOnlyRightInUse) ? 1 : result;
+}
+
+typedef uintptr_t (*AskStep)(const char*, const char*, StepAsked*, char);
+static std::atomic<void*> askStep;
+static uintptr_t askStepSeen(const char* table, const char* about, StepAsked* what, char onlyMissing) {
+    const Inside in;
+    const uintptr_t result = own<AskStep>(askStep)(table, about, what, onlyMissing);
+    if (!steps || what->count != std::size(what->is)) return result;
+    const uint32_t grip = what->is[kGripAsked];
+    if (grip && grip != kNoAnswer && grip != kOneHandUp && grip != kBothHands) return result;
+    const char* const all = tableNamed(kStepTable, 0x80);
+    if (!all || table != all + 0x50 || !stepsWithOneHand(*reinterpret_cast<const char* const*>(about + 0x20))) return result;
+    alignas(32) static const char nothing[32] = {};
+    StepAsked want = *what;
+    want.is[kGripAsked] = kOneHandAlone;
+    if (reinterpret_cast<const char* (*)(const char*, const StepAsked*, const void*)>(game(kFindStep))(all, &want, nothing)) what->is[kGripAsked] = kOneHandAlone, stepSeen = what->is[kStepAsked];
     return result;
 }
 
@@ -345,7 +483,7 @@ static Gun gunOf(const Entity& me) {
     const Hash gun = Hash(weapon), group = gun ? WEAPON::GET_WEAPONTYPE_GROUP(gun) : 0;
     held = gun, heldGroup = group;
     if (!gun || group == kHeavy || group == kThrown || group == kMelee) return None;
-    const bool pistol = group == kPistol || group == kStunGun;
+    const bool pistol = group == kPistol || group == kRevolver || group == kStunGun;
     oneHandedGun = pistol || WEAPON::_IS_WEAPON_ONE_HANDED(gun);
     return pistol ? Small : group == kSniper ? Sniper : Long;
 }
@@ -416,7 +554,7 @@ static bool inFront() {
 
 static void setMode(Mode to) {
     mode = to;
-    log("One Handed Hipfire: switched to %s", to == OneHand ? "one hand" : to == TwoHands ? "two hands" : "normal");
+    log("One Handed On Demand: switched to %s", to == OneHand ? "one hand" : to == TwoHands ? "two hands" : "normal");
 }
 
 // The key switches between one hand and two, the other one back to the game's own way. Both are set in the ini.
@@ -428,18 +566,47 @@ static void keys() {
     was = now, wasNormal = nowNormal;
 }
 
+static const wchar_t* nameIn(const wchar_t* path) { const wchar_t* const n = wcsrchr(path, L'\\'); return n ? n + 1 : path; }
+
+// The ini has the name of the .asi. If the files were renamed and there is none, another OneHanded*.ini next to it is used.
+static bool iniFind(WIN32_FILE_ATTRIBUTE_DATA& file) {
+    const auto take = [&](const std::wstring& path) {
+        if (path.size() >= MAX_PATH || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &file) || (file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        return !wcscpy_s(ini, path.c_str());
+    };
+    if (!usualIni[0]) return false;
+    if (take(usualIni)) return true;
+    std::wstring folder(usualIni, size_t(nameIn(usualIni) - usualIni));
+    for (;;) {
+        if (take(folder + L"OneHandedOnDemand.ini")) return true;
+        WIN32_FIND_DATAW f;
+        const HANDLE search = FindFirstFileW((folder + L"OneHanded*.ini*").c_str(), &f);
+        bool found = false;
+        if (search != INVALID_HANDLE_VALUE) {
+            do found = take(folder + f.cFileName); while (!found && FindNextFileW(search, &f));
+            FindClose(search);
+        }
+        if (found) return true;
+        // A mod loader may run a copy of the mod from a folder such as ".vise-hot" inside the one with the mods.
+        const size_t up = folder.size() > 1 ? folder.find_last_of(L'\\', folder.size() - 2) : std::wstring::npos;
+        if (up == std::wstring::npos || folder[up + 1] != L'.') return false;
+        folder.resize(up + 1);
+    }
+}
+
 static void settings(bool again) {
     static FILETIME last;
+    static std::wstring lastIni;
     WIN32_FILE_ATTRIBUTE_DATA file{};
-    if (!ini[0] || (!GetFileAttributesExW(ini, GetFileExInfoStandard, &file) && again)) return;
-    if (again && !CompareFileTime(&file.ftLastWriteTime, &last)) return;
-    last = file.ftLastWriteTime;
+    const bool found = iniFind(file);
+    if (again && (!found || (lastIni == ini && !CompareFileTime(&file.ftLastWriteTime, &last)))) return;
+    last = file.ftLastWriteTime, lastIni = found ? ini : L"";
+    if (!found) ini[0] = 0;
     const auto text = [](const wchar_t* setting, const wchar_t* otherwise) {
         wchar_t s[64];
-        GetPrivateProfileStringW(L"Settings", setting, otherwise, s, DWORD(std::size(s)), ini);
-        return std::wstring(s);
+        return ini[0] ? std::wstring(s, GetPrivateProfileStringW(L"Settings", setting, otherwise, s, DWORD(std::size(s)), ini)) : std::wstring(otherwise);
     };
-    const auto yes = [](const wchar_t* setting, bool otherwise) { return GetPrivateProfileIntW(L"Settings", setting, otherwise, ini) != 0; };
+    const auto yes = [](const wchar_t* setting, bool otherwise) { return ini[0] ? GetPrivateProfileIntW(L"Settings", setting, otherwise, ini) != 0 : otherwise; };
     const Settings usual;
     Settings now;
     now.key = bindNamed(text(L"Key", L"F3")), now.normalKey = bindNamed(text(L"NormalKey", L""));
@@ -449,34 +616,48 @@ static void settings(bool again) {
     now.whenHandBusy = yes(L"WhenHandBusy", usual.whenHandBusy);
     now.pistolsFromHip = yes(L"PistolsAimFromHip", usual.pistolsFromHip);
     now.pistolsTwoHands = yes(L"PistolsShootTwoHanded", usual.pistolsTwoHands);
+    now.reloadOneHanded = yes(L"ReloadOneHanded", usual.reloadOneHanded);
     carry = yes(L"CarryOneHanded", true);
     set = now;
-    if (again) log("One Handed Hipfire: the settings were read again, key %s", plain(nameOf(set.key)).c_str());
+    if (again) log("One Handed On Demand: the settings were read again from %s, key %s", plain(nameIn(ini)).c_str(), plain(nameOf(set.key)).c_str());
+}
+
+// A copy of the mod under another name: only one of them can work, and it is the one that was loaded first.
+static void otherCopy() {
+    for (const wchar_t* const name : {L"OneHandedHipfire.asi", L"OneHandedOnDemand.asi"})
+        if (const HMODULE m = GetModuleHandleW(name); m && m != self) log("One Handed On Demand: there is a second copy of the mod, %s. Close the game and delete it, or this one will not work.", plain(name).c_str());
 }
 
 static void run() {
     if (getGameVersion() != kBuild) {
-        log("One Handed Hipfire: made for game build 1.0.2.1 (%u), this is %u. Doing nothing.", kBuild, getGameVersion());
+        log("One Handed On Demand: made for game build 1.0.2.1 (%u), this is %u. Doing nothing.", kBuild, getGameVersion());
         for (;;) scriptWait(60000);
     }
+    otherCopy();
+    if (ini[0]) log("One Handed On Demand: settings from %s", plain(nameIn(ini)).c_str());
+    else log("One Handed On Demand: no ini next to the mod, so the usual settings");
     const bool player = known(kIsPlayer);
-    const bool grips = player && known(kPose) && known(kAsk) && hook(kGrip, reinterpret_cast<void*>(&gripSeen), grip) && hook(kPose, reinterpret_cast<void*>(&poseSeen), pose) &&
-                       hook(kAsk, reinterpret_cast<void*>(&askSeen), ask);
+    const bool grips = player && known(kPose) && known(kAsk) && known(kFindPose) && known(kFindMove) && hook(kGrip, reinterpret_cast<void*>(&gripSeen), grip) &&
+                       hook(kPose, reinterpret_cast<void*>(&poseSeen), pose) && hook(kFindPose, reinterpret_cast<void*>(&findPoseSeen), findPose) &&
+                       hook(kFindMove, reinterpret_cast<void*>(&findMoveSeen), findMove) && hook(kAsk, reinterpret_cast<void*>(&askSeen), ask);
     const bool arms = grips && hook(kLeftHand, reinterpret_cast<void*>(&leftHandSeen), leftHand);
+    // Both or none: one without the other would play the long animation in the short time, or the other way round.
+    const bool reloads = grips && known(kArmInUse) && known(kAskStep) && hook(kAskStep, reinterpret_cast<void*>(&askStepSeen), askStep) && hook(kArmInUse, reinterpret_cast<void*>(&armInUseSeen), armInUse);
     const bool hips = player && hook(kFromHip, reinterpret_cast<void*>(&fromHipSeen), hip);
     const bool aims = hips && hook(kToAim, reinterpret_cast<void*>(&toAimSeen), aim);
     if (!grips && !hips) {
-        log("One Handed Hipfire: the game's functions are not as expected (another mod may have changed them). Doing nothing.");
+        log("One Handed On Demand: the game's functions are not as expected (another mod may have changed them). Doing nothing.");
         for (;;) scriptWait(60000);
     }
     mode = Mode(set.start);
-    log("One Handed Hipfire 1.1.2: running, key %s, %s. One hand: %s. Left hand off the gun: %s. Pistols from the hip: %s. Shooting with two hands: %s", plain(nameOf(set.key)).c_str(),
-        mode == OneHand ? "one hand" : mode == TwoHands ? "two hands" : "normal", grips ? "ready" : "NOT possible", arms ? "ready" : "NOT possible", hips ? "ready" : "NOT possible", aims ? "ready" : "NOT possible");
-    bool told[3] = {}, inHand[std::size(kStates)] = {}, forOne[std::size(kStates)] = {}, busy = false;
-    uint32_t use = 0;
+    log("One Handed On Demand 1.0.0: running, key %s, %s. One hand, with the gun's own poses: %s. Pump and reload with one hand: %s. Left hand off the gun: %s. Pistols from the hip: %s. Shooting with two hands: %s", plain(nameOf(set.key)).c_str(),
+        mode == OneHand ? "one hand" : mode == TwoHands ? "two hands" : "normal", grips ? "ready" : "NOT possible", reloads ? "ready" : "NOT possible", arms ? "ready" : "NOT possible", hips ? "ready" : "NOT possible", aims ? "ready" : "NOT possible");
+    bool told[3] = {}, inHand[std::size(kStates)] = {}, forOne[std::size(kStates)] = {}, forNone[std::size(kStates)] = {}, busy = false;
+    uint32_t use = 0, taken[2][std::size(kStates)] = {};
+    int takenCount = 0;
     Hash last = 0;
-    uint32_t others[24] = {};
-    int othersCount = 0;
+    uint32_t others[24] = {}, stepsTold[16] = {};
+    int othersCount = 0, stepsCount = 0;
     for (ULONGLONG looked = GetTickCount64();; scriptWait(0)) {
         if (const ULONGLONG t = GetTickCount64(); t - looked > 1000) looked = t, settings(true);
         keys();
@@ -484,29 +665,42 @@ static void run() {
         const Gun gun = gunOf(me);
         const char* const kind = gun == Small ? "pistol" : gun == Sniper ? "sniper rifle" : gun == Long ? "long gun" : "left alone";
         const bool full = gun != None && set.whenHandBusy && leftHandBusy(me);
-        if (full != busy && (busy = full)) log("One Handed Hipfire: something is in the left hand");
+        if (full != busy && (busy = full)) log("One Handed On Demand: something is in the left hand");
         const bool one = grips && gun != None && (mode == OneHand || full);
         const bool pistolAtHip = hips && gun == Small && mode == OneHand && set.pistolsFromHip;
-        // A sniper rifle is only carried with one hand. A pistol that is fired from the hip has its one-handed poses already.
-        aimToo = gun != Sniper;
+        const bool alone = reloads && gun == Long && set.reloadOneHanded;
+        reach = gun == Sniper ? kCarried : gun != Long ? kAimed : alone ? kReloaded : kHeldUp;
+        steps = one && alone;
+        // A pistol that is fired from the hip has its one-handed poses already.
         oneHand = one, handFree = one && !pistolAtHip, fromHip = pistolAtHip;
+        if (!handFree) lyingUntil = 0;
         toAim = aims && mode == TwoHands && gun != None && oneHandedGun && !full && set.pistolsTwoHands;
         // For the log: each gun once in a row while one hand is on, each weapon state once.
-        if ((mode == OneHand || full) && held && held != last) last = held, log("One Handed Hipfire: gun 0x%08X, group 0x%08X (%s)", unsigned(held), unsigned(heldGroup), kind);
-        for (size_t i = 0; i < std::size(kStates); ++i) if (posed[i] && !std::exchange(inHand[i], true)) log("One Handed Hipfire: one hand while %s (%s)", kStates[i].name, kind);
-        for (size_t i = 0; i < std::size(kStates); ++i) if (asked[i] && !std::exchange(forOne[i], true)) log("One Handed Hipfire: one-handed poses while %s (%s)", kStates[i].name, kind);
-        if (const uint32_t u = otherUse.exchange(0); u && u != use) use = u, log("One Handed Hipfire: the hands are in use for %08X (%s)", u, kind);
-        if (const uint32_t s = otherState.exchange(0); s && othersCount < int(std::size(others)) && std::find(others, others + othersCount, s) == others + othersCount) others[othersCount++] = s, log("One Handed Hipfire: left to the game in weapon state %08X (%s)", s, kind);
-        if (hipped && !std::exchange(told[0], true)) log("One Handed Hipfire: aimed from the hip (%s)", kind);
-        if (aimed && !std::exchange(told[1], true)) log("One Handed Hipfire: shot with two hands (%s)", kind);
-        if (armLeft && !std::exchange(told[2], true)) log("One Handed Hipfire: left hand off the gun (%s)", kind);
+        if ((mode == OneHand || full) && held && held != last) last = held, log("One Handed On Demand: gun 0x%08X, group 0x%08X (%s)", unsigned(held), unsigned(heldGroup), kind);
+        for (size_t i = 0; i < std::size(kStates); ++i) if (posed[i] && !std::exchange(inHand[i], true)) log("One Handed On Demand: one hand while %s (%s)", kStates[i].name, kind);
+        for (size_t i = 0; i < std::size(kStates); ++i) {
+            if (asked[i] && !std::exchange(forOne[i], true)) log("One Handed On Demand: one-handed poses while %s (%s, kind %08X)", kStates[i].name, kind, unsigned(kindSeen));
+            if (without[i] && !std::exchange(forNone[i], true)) log("One Handed On Demand: the game has no one-handed poses while %s (%s, kind %08X)", kStates[i].name, kind, unsigned(kindSeen));
+            const uint32_t p = posesNow[i].exchange(0), m = movesNow[i].exchange(0);
+            if (((p && p != taken[0][i]) || (m && m != taken[1][i])) && takenCount < 60) {
+                if (p) taken[0][i] = p;
+                if (m) taken[1][i] = m;
+                ++takenCount, log("One Handed On Demand: the game took poses %08X, animation %08X while %s", unsigned(taken[0][i]), unsigned(taken[1][i]), kStates[i].name);
+            }
+        }
+        if (const uint32_t u = otherUse.exchange(0); u && u != use) use = u, log("One Handed On Demand: the hands are in use for %08X (%s)", u, kind);
+        if (const uint32_t s = otherState.exchange(0); s && othersCount < int(std::size(others)) && std::find(others, others + othersCount, s) == others + othersCount) others[othersCount++] = s, log("One Handed On Demand: left to the game in weapon state %08X (%s)", s, kind);
+        if (const uint32_t s = stepSeen.exchange(0); s && stepsCount < int(std::size(stepsTold)) && std::find(stepsTold, stepsTold + stepsCount, s) == stepsTold + stepsCount) stepsTold[stepsCount++] = s, log("One Handed On Demand: one hand for step %08X of the gun%s (%s)", s, s == kPump ? ", the pump or bolt" : "", kind);
+        if (hipped && !std::exchange(told[0], true)) log("One Handed On Demand: aimed from the hip (%s)", kind);
+        if (aimed && !std::exchange(told[1], true)) log("One Handed On Demand: shot with two hands (%s)", kind);
+        if (armLeft && !std::exchange(told[2], true)) log("One Handed On Demand: left hand off the gun (%s)", kind);
     }
 }
 
 // ---- Loading ----
 
 static void leave() {
-    leaving = true, oneHand = false, handFree = false, fromHip = false, toAim = false;
+    leaving = true, oneHand = false, handFree = false, steps = false, fromHip = false, toAim = false;
     hooksRemove();
 }
 
@@ -514,8 +708,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID ending) {
     if (reason == DLL_PROCESS_ATTACH) {
         self = module;
         DisableThreadLibraryCalls(module);
-        if (const DWORD n = GetModuleFileNameW(module, ini, MAX_PATH); n > 4 && n < MAX_PATH) wcscpy_s(ini + n - 4, 5, L".ini");
-        else ini[0] = 0;
+        if (const DWORD n = GetModuleFileNameW(module, usualIni, MAX_PATH); n > 4 && n < MAX_PATH) wcscpy_s(usualIni + n - 4, 5, L".ini");
+        else usualIni[0] = 0;
         settings(false);
         unloadHandlerRegister(module, leave);
         scriptRegister(module, run);

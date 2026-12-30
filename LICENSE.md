@@ -1,10 +1,10 @@
 # License
 
-**In short: One Handed Hipfire is free and may not be sold**, also not in changed versions or as part of anything paid. Its own work
+**In short: One Handed On Demand is free and may not be sold**, also not in changed versions or as part of anything paid. Its own work
 (`src/OneHandedOnDemand.cpp`, `src/build.ps1`, `OneHandedOnDemand.asi`, `OneHandedOnDemand.ini`, `README.md`) is under the PolyForm
 Noncommercial License 1.0.0 below. The material by others has its own licenses, at the end.
 
-Required Notice: Copyright (c) 2026 The One Handed Hipfire authors
+Required Notice: Copyright (c) 2026 The One Handed On Demand authors
 
 ## PolyForm Noncommercial License 1.0.0
 

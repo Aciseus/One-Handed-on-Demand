@@ -1,19 +1,32 @@
-# One Handed Hipfire
+# One Handed On Demand
 
 A small mod for GTA VI story mode. One key switches between holding your gun with **one hand** and with **two hands**, while you
 carry it, aim and shoot. It uses only animations that are already in the game.
 
 | Gun | One hand | Two hands |
 |---|---|---|
-| Rifle, shotgun, submachine gun | Carried, aimed and shot with one hand. The gun is raised as in normal aiming, not held at the hip, and the left arm is free | Aims over the sights and shoots with two hands, as in the normal game |
+| Rifle, shotgun, submachine gun | Carried with the barrel up in the air at the shoulder, aimed and shot level at chest height with a bent elbow, pumped and reloaded with the same hand. The left arm hangs free | Aims over the sights and shoots with two hands, as in the normal game |
 | Sniper rifle | Carried with one hand; aiming and the scope stay as in the normal game | As in the normal game |
-| Pistol, stun gun | Aims and shoots with the one-handed hip fire animation | Aims and shoots with two hands, also when you shoot without aiming |
+| Pistol, revolver, stun gun | Aims and shoots with the one-handed hip fire animation | Aims and shoots with two hands, also when you shoot without aiming |
 | Heavy weapons (rocket launcher and so on), thrown weapons, melee | Not changed; the game has no one-handed poses for them | Not changed |
 
-For rifles, shotguns and submachine guns the mod uses the poses the game has for when your character is carrying something.
+For rifles, shotguns and submachine guns the mod uses the game's own one-handed set for long guns, the one for when the left hand carries something:
+
+| Moment | Animations of the game |
+|---|---|
+| Standing, walking, running | `loco@normal@neutral@long_gun@1h_shldr_hi` |
+| Aiming and shooting | `stand@hip_1h_close`, crouching `crouch@suppressive@long_gun` |
+| Gun held up, reloading | `ready_1h@long_gun`, crouching `crouch@ready_1h@long_gun` |
+| Pump of the pump shotgun | `shotgun@pumpaction_01@cocking@aim@single_handed` |
+
+- The one-handed pump takes about 1.8 seconds per shot, much longer than with two hands. `ReloadOneHanded=0` pumps and reloads with both hands.
+- The other shotguns load by themselves or are opened to load, so there is nothing to pump.
+- Lying down, both hands stay on the gun: the game has no one-handed poses for that.
+- Close behind a chest-high wall the game aims over it from the shoulder.
+- Small submachine guns use the game's one-handed poses for small guns.
 
 Until you press the key for the first time everything is as in the normal game. If your left hand holds something, the gun is held with
-one hand without the key. Reloading and shooting from a vehicle stay as in the normal game. Only the player is
+one hand without the key. Taking cover and shooting from a vehicle stay as in the normal game. Only the player is
 changed, not other people.
 
 ## The key
@@ -51,6 +64,7 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 | `Key=F3` | Switches between one hand and two hands. A letter, a digit, `F1` to `F24`, `Num0` to `Num9`, `Mouse3` to `Mouse5`, `CapsLock`, `Tab`, `Insert`, `Home`, `PageUp` and so on, or a Windows key code such as `0x72`. Also with `Ctrl+`, `Shift+` or `Alt+` in front |
 | `NormalKey=` | A key that puts everything back to how the normal game does it. Empty: none |
 | `Start=Normal` | How it is when the game starts: `Normal`, `OneHand` or `TwoHands` |
+| `ReloadOneHanded=1` | One hand, rifles, shotguns and submachine guns: `0` reloads and pumps with both hands, as fast as in the normal game |
 | `PistolsAimFromHip=1` | One hand: `0` raises pistols too when you aim, held with one hand, instead of the hip fire animation |
 | `PistolsShootTwoHanded=1` | Two hands: `0` leaves shooting a pistol without aiming to the game, which does it with one hand |
 | `WhenHandBusy=1` | `0`: something in the left hand changes nothing |
@@ -60,25 +74,24 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 
 | The log says | Meaning |
 |---|---|
-| `One Handed Hipfire 1.1.2: running, key F3 ... ready ... ready ... ready ... ready` | Everything is in place |
+| `One Handed On Demand 1.0.0: running, key F3 ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
 | `switched to one hand`, `switched to two hands` | You pressed the key |
 | `one hand while ...`, `one-handed poses while ...`, `left hand off the gun`, `aimed from the hip`, `shot with two hands` | The mod told the game so (written once each) |
-| `gun 0x...`, `left to the game in weapon state ...` | Which gun it was, and when the mod left it alone, such as while reloading |
+| `one-handed poses while aiming (long gun, kind ...)`, `the game took poses ..., animation ...` | The one-handed pose was asked for, and the game used one |
+| `one hand for step ... of the gun` | The game pumps or reloads with one hand |
+| `the game has no one-handed poses while ...` | Both hands stay on the gun in that moment |
+| `gun 0x...`, `left to the game in weapon state ...` | Which gun it was, and when the mod left it alone |
+| `settings from ...` | The ini that is used. It should have the same name as the `.asi`; if there is none, another `OneHanded*.ini` next to it is taken |
+| `there is a second copy of the mod` | Delete the file it names |
+| `loaded plain ASI ... does not call it` | Not an error. VISE says it about every mod that is not made for VISE alone |
 | `the hands are in use for ...` | The game itself is doing something with the hands, such as taking cover, and the mod leaves the pose alone |
 | `NOT possible`, `not as expected` | Another mod has changed the same part of the game, or the game is a different version |
 | `made for game build 1.0.2.1 ... Doing nothing` | Your game is another build |
-| Nothing about One Handed Hipfire | The file is in the wrong folder, or the mod loader does not load |
+| Nothing about One Handed On Demand | The file is in the wrong folder, or the mod loader does not load |
 
 ## Versions
 
-- **1.1.2:** rifles, shotguns and submachine guns were moved to the hip with both hands still on them. Now they are raised as usual and held with one hand, also
-  through a scope. Pistols are as before; with `PistolsAimFromHip=0` they are raised with one hand too.
-- **1.1.1:** one hand did not show in the game, now it should: long guns are pointed from the hip with one hand instead of over the sights, the gun is carried with one
-  hand too, and the mod's choice of hands counts more than the game's own. No more messages on the screen. `CarryOneHanded` is new;
-  `LongGunsAimFromHip`, `Always` and `ShowMessage` are gone.
-- **1.1.0:** the key switches between one hand and two hands, for aiming and for shooting. Pistols can shoot with two hands without aiming. The key in the ini can be
-  a mouse button too, and have Ctrl, Shift or Alt with it. Changes in the ini work without a restart. `StartOn` is now `Start`.
-- **1.0.0:** the first one.
+- **1.0.0:** the first release.
 
 ## Build it yourself
 
