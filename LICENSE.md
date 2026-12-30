@@ -1,7 +1,7 @@
 # License
 
 **In short: One Handed Hipfire is free and may not be sold**, also not in changed versions or as part of anything paid. Its own work
-(`src/OneHandedHipfire.cpp`, `src/build.ps1`, `OneHandedHipfire.asi`, `OneHandedHipfire.ini`, `README.md`) is under the PolyForm
+(`src/OneHandedOnDemand.cpp`, `src/build.ps1`, `OneHandedOnDemand.asi`, `OneHandedOnDemand.ini`, `README.md`) is under the PolyForm
 Noncommercial License 1.0.0 below. The material by others has its own licenses, at the end.
 
 Required Notice: Copyright (c) 2026 The One Handed Hipfire authors
@@ -84,9 +84,9 @@ The **licensor** is the individual or entity offering these terms, and the **sof
 
 | Material | Used for | License |
 |---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) SDK 0.29.2, (c) 2026 Ethan Aldrich | The interface to the game: `src/sdk`, and the parts of it built into `OneHandedHipfire.asi` | MIT, below |
+| [ViceHook](https://github.com/0x000NULL/vicehook) SDK 0.29.2, (c) 2026 Ethan Aldrich | The interface to the game: `src/sdk`, and the parts of it built into `OneHandedOnDemand.asi` | MIT, below |
 | GTA VI NativeDB from ScriptHook VI (`github.com/modpapi/scripthook-vi`, no longer online; commit `505c54a`) | Names and ids of the game's functions, as adapted by ViceHook into C++ wrappers in `src/sdk/natives.h` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| Microsoft Visual C++ runtime | Built into `OneHandedHipfire.asi` | Microsoft's Visual Studio license terms |
+| Microsoft Visual C++ runtime | Built into `OneHandedOnDemand.asi` | Microsoft's Visual Studio license terms |
 
 ```
 MIT License
