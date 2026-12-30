@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 The One Handed Hipfire authors
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdio>
@@ -26,18 +27,21 @@ static const Target kFromHip = {0x1241980, 7, 22, {0x56, 0x57, 0x53, 0x48, 0x83,
 static const Target kToAim = {0x2C7BD90, 6, 28, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x41, 0x08, 0x48, 0x89, 0xCE, 0x8B, 0x88, 0x9C, 0x00, 0x00, 0x00, 0xE8, 0x98, 0x2C, 0x1F, 0x02, 0x48, 0x85, 0xC0, 0x74}};
 // Answers whether a character number is the player.
 static const Target kIsPlayer = {0x5440DC0, 0, 8, {0x56, 0x48, 0x83, 0xEC, 0x20, 0x89, 0xCE, 0xE8}};
-// Lets the number of hands count for the choice of the pose in some weapon states only, not while aiming. With 0 in place of
-// the byte 0xBA (a jump that goes nowhere) it counts in all of them.
-static const Target kPose = {0x700510, 0, 18, {0x41, 0x8B, 0x87, 0xE8, 0x00, 0x00, 0x00, 0x3D, 0x5B, 0x19, 0x1F, 0x98, 0x0F, 0x85, 0xBA, 0x00, 0x00, 0x00}};
-static const int kPoseByte = 14;
+// Tells the choice of the pose with how many hands the gun is held, but only in a few weapon states, not while aiming.
+static const Target kPose = {0x700390, 6, 29, {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x60, 0x89, 0xD3, 0xE8, 0xBB, 0x76, 0x6B, 0x04, 0x8B, 0xB8, 0x9C, 0x00, 0x00, 0x00, 0x89, 0xF9}};
+// What it uses for that: the person of a part, their weapons, the player's data, one bit of a condition, one more condition.
+static const uintptr_t kPersonOf = 0x4DB7A60, kWeaponsOf = 0x51CADA0, kPlayerOf = 0x4D9F7C0, kSetBit = 0x53A0550, kAddCondition = 0x5392FB0, kAllAngles = 0x61668D0;
 
 static const uint32_t kOneHanded = 0x621CB850;
 static const uint32_t kHold = 0x981F195B;
-// Aim, AimSupp, AimRelaxed, AimPassive, AimPrimed, ReadyFire, ReadyFireSupp, ReadyAim, ReadyAimSupp. Not the two scope states
-// and not the reload states: those need both hands.
-static const uint32_t kAiming[] = {0xB01E2F36, 0x685AA5CD, 0x374DA6E4, 0xEB797090, 0x9340093C, 0xEC779593, 0x414A6D43, 0x3741840E, 0xEA351A7B};
+// Hold, then Aim, AimSupp, AimRelaxed, AimPassive, AimPrimed, two without a known name, ReadyFire, ReadyFireSupp, ReadyAim,
+// ReadyAimSupp. Not the scope states (AimScope, ReadyFireScope) and not the reload states: those need both hands.
+static const struct { uint32_t state; const char* name; } kStates[] = {
+    {kHold, "carrying"}, {0xB01E2F36, "aiming"}, {0x685AA5CD, "firing"}, {0x374DA6E4, "aiming, relaxed"}, {0xEB797090, "aiming, passive"},
+    {0x9340093C, "aiming, primed"}, {0xD6EA9657, "D6EA9657"}, {0x2739E59B, "2739E59B"}, {0xEC779593, "getting ready to fire"}, {0x414A6D43, "getting ready to fire on"},
+    {0x3741840E, "getting ready to aim"}, {0xEA351A7B, "getting ready to aim on"}};
 
-static const Hash kPistol = 0x18D5FA97, kStunGun = 0x29268262, kHeavy = 0xA27A4F9F, kThrown = 0x5C4C5883, kMelee = 0xD49321D4;
+static const Hash kPistol = 0x18D5FA97, kStunGun = 0x29268262, kHeavy = 0xA27A4F9F, kThrown = 0x5C4C5883, kMelee = 0xD49321D4, kSniper = 0xB7BBD827;
 
 // ---- State ----
 
@@ -50,13 +54,14 @@ static wchar_t ini[MAX_PATH];
 static struct Settings {
     Bind key{VK_F3}, normalKey;
     int start = Normal;
-    bool showMessage = true, whenHandBusy = true, pistolsFromHip = true, longGunsFromHip = false, pistolsTwoHands = true;
+    bool whenHandBusy = true, pistolsFromHip = true, pistolsTwoHands = true;
 } set;
 static Mode mode = Normal;
 
-static std::atomic<bool> oneHand, fromHip, toAim, always, leaving;
+static std::atomic<bool> oneHand, fromHip, toAim, carry, leaving;
 static std::atomic<int> inside;
-static std::atomic<unsigned> gripped, hipped, aimed;
+static std::atomic<unsigned> hipped, aimed, posed[std::size(kStates)];
+static std::atomic<uint32_t> otherState;  // the last one that was left alone while one hand was on
 struct Inside { Inside() { ++inside; } ~Inside() { --inside; } };
 
 template <typename... A>
@@ -75,8 +80,8 @@ static bool known(const Target& f) {
 
 // ---- Hooks: the loader's, or the mod's own where the loader has none ----
 
-static struct Jump { LONG64* at; LONG64 was, is; } jumps[3];
-static int jumpCount, loadersHooks[3], loadersCount;
+static struct Jump { LONG64* at; LONG64 was, is; } jumps[4];
+static int jumpCount, loadersHooks[4], loadersCount;
 static SRWLOCK jumpLock = SRWLOCK_INIT;
 
 static char* pageNear(char* at) {
@@ -202,9 +207,12 @@ static bool isPlayer(const char* person) {
     return person && reinterpret_cast<IsPlayer>(game(kIsPlayer.at))(*reinterpret_cast<const uint32_t*>(person + 0x9C));
 }
 
-static bool counts(uint32_t state) {
-    for (const uint32_t a : kAiming) if (a == state) return true;
-    return always && state == kHold;
+// The place of the weapon state in the list, or -1 where the gun is left to the game.
+static int counts(uint32_t state) {
+    if (state == kHold && !carry) return -1;
+    for (int i = 0; i < int(std::size(kStates)); ++i) if (kStates[i].state == state) return i;
+    otherState = state;
+    return -1;
 }
 
 typedef uintptr_t (*Grip)(char*, char*, uintptr_t);
@@ -212,11 +220,10 @@ static std::atomic<void*> grip;
 static uintptr_t gripSeen(char* weapons, char* state, uintptr_t how) {
     const Inside in;
     const uintptr_t result = own<Grip>(grip)(weapons, state, how);
-    if (oneHand && state && counts(*reinterpret_cast<const uint32_t*>(state + 0xE8)) &&
-        isPlayer(reinterpret_cast<const char*>(*reinterpret_cast<const uintptr_t*>(weapons + 8) & ~uintptr_t(15)))) {
+    if (oneHand && state && isPlayer(reinterpret_cast<const char*>(*reinterpret_cast<const uintptr_t*>(weapons + 8) & ~uintptr_t(15))) &&
+        counts(*reinterpret_cast<const uint32_t*>(state + 0xE8)) >= 0) {
         *reinterpret_cast<uint32_t*>(weapons + 0x17FC) = kOneHanded;
         *reinterpret_cast<uint32_t*>(weapons + 0x1808) = 2;
-        ++gripped;
     }
     return result;
 }
@@ -239,29 +246,39 @@ static uintptr_t toAimSeen(const char* control) {
     return own<ToAim>(aim)(control);
 }
 
-static bool poseReady;
-static void poseCounts(bool all) {
-    static SRWLOCK lock = SRWLOCK_INIT;
-    static bool now;
-    AcquireSRWLockExclusive(&lock);
-    if (poseReady && now != (all && !leaving)) {
-        char* const at = game(kPose.at + kPoseByte);
-        const char was = char(kPose.start[kPoseByte]);
-        DWORD protection;
-        if (VirtualProtect(at, 1, PAGE_EXECUTE_READWRITE, &protection)) {
-            _InterlockedCompareExchange8(at, now ? was : 0, now ? 0 : was);
-            now = !now;
-            VirtualProtect(at, 1, protection, &protection);
-            FlushInstructionCache(GetCurrentProcess(), at, 1);
-        }
-    }
-    ReleaseSRWLockExclusive(&lock);
+// One condition for the choice of the pose, as the game keeps them. Where two contradict each other the higher rank wins. The rank
+// is a place in a table of the game with four entries, so there is nothing above 3. The game itself uses 1 and 2 for the hands.
+static const int kHighestRank = 3;
+struct Condition { float from, to; uint32_t until, kind, source; int rank; uint32_t is[3], more[3]; float weight; };
+static_assert(sizeof(Condition) == 0x34);
+
+typedef void (*Pose)(char*, char);
+static std::atomic<void*> pose;
+static void poseSeen(char* part, char how) {
+    const Inside in;
+    own<Pose>(pose)(part, how);
+    if (!oneHand) return;
+    const char* const person = reinterpret_cast<const char* (*)(char*)>(game(kPersonOf))(part);
+    if (!isPlayer(person)) return;
+    const uint32_t who = *reinterpret_cast<const uint32_t*>(person + 0x9C);
+    char* const weapons = reinterpret_cast<char* (*)(uint32_t)>(game(kWeaponsOf))(who);
+    const char* const player = reinterpret_cast<const char* (*)(uint32_t)>(game(kPlayerOf))(who);
+    const char* const state = player ? *reinterpret_cast<const char* const*>(player + 0x1EB0) : nullptr;
+    const int at = weapons && state ? counts(*reinterpret_cast<const uint32_t*>(state + 0xE8)) : -1;
+    if (at < 0) return;
+    Condition c{};
+    memcpy(&c.from, game(kAllAngles), 8);
+    c.kind = 6, c.source = 1, c.rank = kHighestRank;
+    reinterpret_cast<void (*)(uint32_t*, uint32_t, uint32_t, bool)>(game(kSetBit))(c.is, 4, 0, true);  // the number of hands: one
+    reinterpret_cast<void (*)(char*, Condition*, int)>(game(kAddCondition))(weapons + 0x1750, &c, 1);
+    ++posed[at];
 }
 
 // ---- The Player's Gun ----
 
-enum Gun { None, Small, Long };
+enum Gun { None, Small, Long, Sniper };
 static bool oneHandedGun;  // the game itself holds it with one hand: pistols, and the small submachine guns
+static Hash held, heldGroup;
 
 static Gun gunOf(const Entity& me) {
     if (!me.valid() || !ENTITY::DOES_ENTITY_EXIST(me) || ENTITY::IS_ENTITY_DEAD(me)) return None;
@@ -269,10 +286,11 @@ static Gun gunOf(const Entity& me) {
     uint64_t weapon = 0;
     WEAPON::GET_CURRENT_PED_WEAPON(me, reinterpret_cast<Any>(&weapon), 0, FALSE);
     const Hash gun = Hash(weapon), group = gun ? WEAPON::GET_WEAPONTYPE_GROUP(gun) : 0;
+    held = gun, heldGroup = group;
     if (!gun || group == kHeavy || group == kThrown || group == kMelee) return None;
     const bool pistol = group == kPistol || group == kStunGun;
     oneHandedGun = pistol || WEAPON::_IS_WEAPON_ONE_HANDED(gun);
-    return pistol ? Small : Long;
+    return pistol ? Small : group == kSniper ? Sniper : Long;
 }
 
 static bool leftHandBusy(const Entity& me) {
@@ -339,16 +357,9 @@ static bool inFront() {
     return process == GetCurrentProcessId();
 }
 
-static void message(const char* text) {
-    typedef int (*HudNotice)(int, const char*, float);
-    static const auto notice = reinterpret_cast<HudNotice>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "hudNotice"));
-    if (!notice || notice(VH_NOTICE_TOAST, text, 3) <= 0) showNotification(text);
-}
-
 static void setMode(Mode to) {
     mode = to;
     log("One Handed Hipfire: switched to %s", to == OneHand ? "one hand" : to == TwoHands ? "two hands" : "normal");
-    if (set.showMessage) message(to == OneHand ? "Guns: one hand" : to == TwoHands ? "Guns: two hands" : "Guns: normal");
 }
 
 // The key switches between one hand and two, the other one back to the game's own way. Both are set in the ini.
@@ -378,10 +389,10 @@ static void settings(bool again) {
     if (!now.key.key) now.key = usual.key;
     const std::wstring start = text(L"Start", L"Normal");
     now.start = !_wcsicmp(start.c_str(), L"OneHand") ? OneHand : !_wcsicmp(start.c_str(), L"TwoHands") ? TwoHands : Normal;
-    now.showMessage = yes(L"ShowMessage", usual.showMessage), now.whenHandBusy = yes(L"WhenHandBusy", usual.whenHandBusy);
-    now.pistolsFromHip = yes(L"PistolsAimFromHip", usual.pistolsFromHip), now.longGunsFromHip = yes(L"LongGunsAimFromHip", usual.longGunsFromHip);
+    now.whenHandBusy = yes(L"WhenHandBusy", usual.whenHandBusy);
+    now.pistolsFromHip = yes(L"PistolsAimFromHip", usual.pistolsFromHip);
     now.pistolsTwoHands = yes(L"PistolsShootTwoHanded", usual.pistolsTwoHands);
-    always = yes(L"Always", false);
+    carry = yes(L"CarryOneHanded", true);
     set = now;
     if (again) log("One Handed Hipfire: the settings were read again, key %s", plain(nameOf(set.key)).c_str());
 }
@@ -392,8 +403,7 @@ static void run() {
         for (;;) scriptWait(60000);
     }
     const bool player = known(kIsPlayer);
-    poseReady = known(kPose);
-    const bool grips = player && poseReady && hook(kGrip, reinterpret_cast<void*>(&gripSeen), grip);
+    const bool grips = player && known(kPose) && hook(kGrip, reinterpret_cast<void*>(&gripSeen), grip) && hook(kPose, reinterpret_cast<void*>(&poseSeen), pose);
     const bool hips = player && hook(kFromHip, reinterpret_cast<void*>(&fromHipSeen), hip);
     const bool aims = hips && hook(kToAim, reinterpret_cast<void*>(&toAimSeen), aim);
     if (!grips && !hips) {
@@ -401,25 +411,31 @@ static void run() {
         for (;;) scriptWait(60000);
     }
     mode = Mode(set.start);
-    log("One Handed Hipfire 1.1.0: running, key %s, %s. One hand: %s. Aiming from the hip: %s. Shooting with two hands: %s", plain(nameOf(set.key)).c_str(), mode == OneHand ? "one hand" : mode == TwoHands ? "two hands" : "normal",
+    log("One Handed Hipfire 1.1.1: running, key %s, %s. One hand: %s. Aiming from the hip: %s. Shooting with two hands: %s", plain(nameOf(set.key)).c_str(), mode == OneHand ? "one hand" : mode == TwoHands ? "two hands" : "normal",
         grips ? "ready" : "NOT possible", hips ? "ready" : "NOT possible", aims ? "ready" : "NOT possible");
-    bool told[3] = {}, busy = false;
+    bool told[2] = {}, inHand[std::size(kStates)] = {}, busy = false;
+    Hash last = 0;
+    uint32_t others[24] = {};
+    int othersCount = 0;
     for (ULONGLONG looked = GetTickCount64();; scriptWait(0)) {
         if (const ULONGLONG t = GetTickCount64(); t - looked > 1000) looked = t, settings(true);
         keys();
         const Entity me = PLAYER::PLAYER_PED_ID();
         const Gun gun = gunOf(me);
-        const char* const kind = gun == Small ? "pistol" : "long gun";
-        const bool held = gun != None && set.whenHandBusy && leftHandBusy(me);
-        if (held != busy && (busy = held)) log("One Handed Hipfire: something is in the left hand");
-        const bool one = grips && gun != None && (mode == OneHand || held);
-        poseCounts(one);
+        const char* const kind = gun == Small ? "pistol" : gun == Sniper ? "sniper rifle" : gun == Long ? "long gun" : "left alone";
+        const bool full = gun != None && set.whenHandBusy && leftHandBusy(me);
+        if (full != busy && (busy = full)) log("One Handed Hipfire: something is in the left hand");
+        const bool one = grips && gun != None && (mode == OneHand || full);
         oneHand = one;
-        fromHip = hips && mode == OneHand && (gun == Small ? set.pistolsFromHip : gun == Long && set.longGunsFromHip);
-        toAim = aims && mode == TwoHands && gun != None && oneHandedGun && !held && set.pistolsTwoHands;
-        if (gripped && !std::exchange(told[0], true)) log("One Handed Hipfire: the gun was held with one hand (%s)", kind);
-        if (hipped && !std::exchange(told[1], true)) log("One Handed Hipfire: aimed from the hip (%s)", kind);
-        if (aimed && !std::exchange(told[2], true)) log("One Handed Hipfire: shot with two hands (%s)", kind);
+        // Aiming over the sights has one pose for one hand and for two, and it takes both hands. One hand is only seen from the hip.
+        fromHip = hips && (gun == Small ? mode == OneHand && set.pistolsFromHip : gun == Long && one);
+        toAim = aims && mode == TwoHands && gun != None && oneHandedGun && !full && set.pistolsTwoHands;
+        // For the log: each gun once in a row while one hand is on, each weapon state once.
+        if ((mode == OneHand || full) && held && held != last) last = held, log("One Handed Hipfire: gun 0x%08X, group 0x%08X (%s)", unsigned(held), unsigned(heldGroup), kind);
+        for (size_t i = 0; i < std::size(kStates); ++i) if (posed[i] && !std::exchange(inHand[i], true)) log("One Handed Hipfire: one hand while %s (%s)", kStates[i].name, kind);
+        if (const uint32_t s = otherState.exchange(0); s && othersCount < int(std::size(others)) && std::find(others, others + othersCount, s) == others + othersCount) others[othersCount++] = s, log("One Handed Hipfire: left to the game in weapon state %08X (%s)", s, kind);
+        if (hipped && !std::exchange(told[0], true)) log("One Handed Hipfire: aimed from the hip (%s)", kind);
+        if (aimed && !std::exchange(told[1], true)) log("One Handed Hipfire: shot with two hands (%s)", kind);
     }
 }
 
@@ -427,7 +443,6 @@ static void run() {
 
 static void leave() {
     leaving = true, oneHand = false, fromHip = false, toAim = false;
-    poseCounts(false);
     hooksRemove();
 }
 
