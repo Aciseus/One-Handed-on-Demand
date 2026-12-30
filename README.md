@@ -1,7 +1,5 @@
 # One Handed On Demand
 
-By **Aciseus**
-
 A small mod for GTA VI story mode. One key switches between holding your gun with **one hand** and with **two hands**, while you
 carry it, aim and shoot. It uses only animations that are already in the game.
 
@@ -80,7 +78,7 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 
 | The log says | Meaning |
 |---|---|
-| `One Handed On Demand 1.0.0 by Aciseus (built ...): running, key F3 ... ready ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
+| `One Handed On Demand 1.0.0 (built ...): running, key F3 ... ready ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
 | `switched to one hand`, `switched to two hands` | You pressed the key |
 | `one hand while ...`, `one-handed poses while ...`, `left hand off the gun`, `aimed from the hip`, `shot with two hands` | The mod told the game so (written once each) |
 | `one-handed poses while aiming (long gun, kind ...)`, `the game took poses ..., animation ...` | The one-handed pose was asked for, and the game used one |
