@@ -1,16 +1,17 @@
 # One Handed On Demand
 
+By **Aciseus**
+
 A small mod for GTA VI story mode. One key switches between holding your gun with **one hand** and with **two hands**, while you
 carry it, aim and shoot. It uses only animations that are already in the game.
 
 | Gun | One hand | Two hands |
 |---|---|---|
-| Rifle, shotgun, submachine gun | Carried with the barrel up in the air at the shoulder, aimed and shot level at chest height with a bent elbow, pumped and reloaded with the same hand. The left arm hangs free | Aims over the sights and shoots with two hands, as in the normal game |
-| Sniper rifle | Carried with one hand; aiming and the scope stay as in the normal game | As in the normal game |
+| Rifle, sniper rifle, shotgun, submachine gun | Carried with the barrel up in the air at the shoulder, aimed and shot level at chest height with a bent elbow, pumped and reloaded with the same hand. The left arm hangs free | Aims over the sights and shoots with two hands, as in the normal game |
 | Pistol, revolver, stun gun | Aims and shoots with the one-handed hip fire animation | Aims and shoots with two hands, also when you shoot without aiming |
 | Heavy weapons (rocket launcher and so on), thrown weapons, melee | Not changed; the game has no one-handed poses for them | Not changed |
 
-For rifles, shotguns and submachine guns the mod uses the game's own one-handed set for long guns, the one for when the left hand carries something:
+For rifles, sniper rifles, shotguns and submachine guns the mod uses the game's own one-handed set for long guns, the one for when the left hand carries something:
 
 | Moment | Animations of the game |
 |---|---|
@@ -22,7 +23,7 @@ For rifles, shotguns and submachine guns the mod uses the game's own one-handed 
 - The one-handed pump takes about 1.8 seconds per shot, much longer than with two hands. `ReloadOneHanded=0` pumps and reloads with both hands.
 - The other shotguns load by themselves or are opened to load, so there is nothing to pump.
 - A few guns that are loaded round by round are reloaded with both hands: the game has no one-handed animation for that. They are still
-  carried, aimed and shot with one hand.
+  carried, aimed and shot with one hand. Three of the four sniper rifles are among them; if they have a bolt, it is still worked with one hand.
 - A reload is finished the way it was begun. If you press the key in the middle of one, it counts as soon as the reload is over.
 - Lying down, both hands stay on the gun: the game has no one-handed poses for that.
 - Next to a wall, a fence or a car the gun stays in one hand at chest height. The game would bring it to the shoulder there, with both hands.
@@ -68,7 +69,7 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 | `Key=F3` | Switches between one hand and two hands. A letter, a digit, `F1` to `F24`, `Num0` to `Num9`, `Mouse3` to `Mouse5`, `CapsLock`, `Tab`, `Insert`, `Home`, `PageUp` and so on, or a Windows key code such as `0x72`. Also with `Ctrl+`, `Shift+` or `Alt+` in front |
 | `NormalKey=` | A key that puts everything back to how the normal game does it. Empty: none |
 | `Start=Normal` | How it is when the game starts: `Normal`, `OneHand` or `TwoHands` |
-| `ReloadOneHanded=1` | One hand, rifles, shotguns and submachine guns: `0` reloads and pumps with both hands, as fast as in the normal game |
+| `ReloadOneHanded=1` | One hand, rifles, sniper rifles, shotguns and submachine guns: `0` reloads and pumps with both hands, as fast as in the normal game |
 | `PistolsAimFromHip=1` | One hand: `0` raises pistols too when you aim, held with one hand, instead of the hip fire animation |
 | `PistolsShootTwoHanded=1` | Two hands: `0` leaves shooting a pistol without aiming to the game, which does it with one hand |
 | `WhenHandBusy=1` | `0`: something in the left hand changes nothing |
@@ -78,7 +79,7 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 
 | The log says | Meaning |
 |---|---|
-| `One Handed On Demand 1.0.0 (built ...): running, key F3 ... ready ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
+| `One Handed On Demand 1.0.0 by Aciseus (built ...): running, key F3 ... ready ... ready ... ready ... ready ... ready ... ready` | Everything is in place |
 | `switched to one hand`, `switched to two hands` | You pressed the key |
 | `one hand while ...`, `one-handed poses while ...`, `left hand off the gun`, `aimed from the hip`, `shot with two hands` | The mod told the game so (written once each) |
 | `one-handed poses while aiming (long gun, kind ...)`, `the game took poses ..., animation ...` | The one-handed pose was asked for, and the game used one |
@@ -89,6 +90,7 @@ In `OneHandedOnDemand.ini`. They are read again about a second after you save th
 | `the game loads gun ... only with both hands` | A gun without one-handed reload animations |
 | `a movement for one hand between two weapon states`, `at a wall, the left arm stays down` | The mod used a one-handed animation where the game would have used both hands |
 | `the game has no one-handed poses while ...` | Both hands stay on the gun in that moment |
+| `both hands stay on the gun because of ...` | One hand was wanted, but both stayed on the gun for more than half a second. The line names the reason. Please send it with a bug report |
 | `gun 0x...`, `left to the game in weapon state ...` | Which gun it was, and when the mod left it alone |
 | `settings from ...` | The ini that is used. It should have the same name as the `.asi`; if there is none, another `OneHanded*.ini` next to it is taken |
 | `there is a second copy of the mod` | Delete the file it names |

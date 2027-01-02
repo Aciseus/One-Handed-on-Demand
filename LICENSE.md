@@ -4,7 +4,7 @@
 (`src/OneHandedOnDemand.cpp`, `src/build.ps1`, `OneHandedOnDemand.asi`, `OneHandedOnDemand.ini`, `README.md`) is under the PolyForm
 Noncommercial License 1.0.0 below. The material by others has its own licenses, at the end.
 
-Required Notice: Copyright (c) 2026 The One Handed On Demand authors
+Required Notice: Copyright (c) 2026 Aciseus
 
 ## PolyForm Noncommercial License 1.0.0
 
@@ -84,30 +84,7 @@ The **licensor** is the individual or entity offering these terms, and the **sof
 
 | Material | Used for | License |
 |---|---|---|
-| [ViceHook](https://github.com/0x000NULL/vicehook) SDK 0.29.2, (c) 2026 Ethan Aldrich | The interface to the game: `src/sdk`, and the parts of it built into `OneHandedOnDemand.asi` | MIT, below |
-| GTA VI NativeDB from ScriptHook VI (`github.com/modpapi/scripthook-vi`, no longer online; commit `505c54a`) | Names and ids of the game's functions, as adapted by ViceHook into C++ wrappers in `src/sdk/natives.h` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| GTA VI NativeDB from ScriptHook VI (`github.com/modpapi/scripthook-vi`, no longer online; commit `505c54a`) | The numbers and usual names of ten of the game's functions in `src/game.h`. Only these were taken; the code around them is the mod's own | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Microsoft Visual C++ runtime | Built into `OneHandedOnDemand.asi` | Microsoft's Visual Studio license terms |
 
-```
-MIT License
-
-Copyright (c) 2026 Ethan Aldrich
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+The mod runs under VISE or [ViceHook](https://github.com/0x000NULL/vicehook) and calls 13 of their functions by name. No code or files of either are included.

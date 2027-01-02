@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Required Notice: Copyright (c) 2026 The One Handed On Demand authors
+// Required Notice: Copyright (c) 2026 Aciseus
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -11,11 +11,13 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "sdk/natives.h"
+#include "game.h"
 
 // ---- What The Mod Knows Of Game Build 1.0.2.1 ----
 static const uint32_t kBuild = 1794606036;
+
 struct Target { uintptr_t at; int moved, size; std::array<unsigned char, 29> start; };
+
 static const Target kGrip = {0xF40380, 6, 29, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x58, 0x4C, 0x8B, 0x79, 0x08, 0x49, 0x89, 0xD5, 0x44, 0x89, 0xC5, 0x48, 0x89, 0xCE}};
 static const Target kFromHip = {0x1241980, 7, 22, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x85, 0xC9, 0x74, 0x12, 0x48, 0x89, 0xCE, 0x8B, 0x89, 0x9C, 0x00, 0x00, 0x00, 0xE8}};
 static const Target kToAim = {0x2C7BD90, 6, 28, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x41, 0x08, 0x48, 0x89, 0xCE, 0x8B, 0x88, 0x9C, 0x00, 0x00, 0x00, 0xE8, 0x98, 0x2C, 0x1F, 0x02, 0x48, 0x85, 0xC0, 0x74}};
@@ -39,7 +41,8 @@ static const uint32_t kPlayers[] = {0x6F0783F5, 0x072B3FF4, 0xD058819F};
 static const uint32_t kCrouching = 0xE6612D14, kLying = 0x5BEE0E55;
 static const uint32_t kChangeTable = 0x563E2095;
 static const unsigned kFromAsked = 2, kToAsked = 3, kPersonInChange = 4, kHandsInChange = 12;
-static const uint32_t kFreeHands[] = {0xE4DF46D5, 0x57779727, 0xC86E3E8C, 0xE04AF11C, 0x42CBED84, 0x03848ACF, 0xBA1F4C6D};
+static const uint32_t kFreeHands[] = {0xE4DF46D5, 0x57779727, 0xC86E3E8C, 0xE04AF11C, 0x42CBED84, 0x03848ACF, 0xBA1F4C6D, 0x94A1E1E7, 0x96F23E1A,
+    0x55618265, 0x37CC387A, 0x6AA2F27E, 0xFB3480EB, 0x80605E93, 0x2BAA4023, 0x894AF35F, 0x22D26A04};
 static const uint32_t kSmallSmg = 0xE13822EB, kLongKinds[] = {0x2CA88393, kSmallSmg, 0xB4868845, 0x562EF476, 0x4FDDB83D};
 static const uint32_t kStepTable = 0x793FADAF, kOneHandAlone = 0x2142571B, kOneHandUp = 0x4E82E5BD, kBothHands = 0x04C45125, kNoAnswer = 0xE4DF46D5;
 static const uint32_t kOnlyLeftInUse = 0xE2FE94EC, kOnlyRightInUse = 0x1F6EB424, kRight = 0xB8CCC339;
@@ -50,18 +53,19 @@ static const uintptr_t kPoseFound = 0x1075F40, kPoses = 0x1075EB0, kMoveFound = 
 static const uint32_t kUpInOneHand = 0x9540AEF0, kUpCrouching = 0x05C40DBA;
 static const uint32_t kCrouchingStyles[] = {0x93098E49, 0xC063BBA1, 0x7BA8B2AE, 0x53FC6483, 0x2104A960, 0x8828B911, 0x39680FA7, 0xDAA8E109, 0x50F27BA9};
 static const uint32_t kStandingStyles[] = {0xFFC9C834, 0xB95F0BCA, 0x715DFEAA, 0x459DB035, 0x129EBD78, 0x314539F5, 0xFED5A117, 0x81C837E6, 0x9809F189, 0x9377405F, 0x68581F97,
-    0xB111DA7A, 0x2FA120B9, 0x66CC2293, 0xE6431588, 0x6B05F9B0, 0x2FB0D1AD, 0x5CBE87D0, 0x44D34EE5, 0xF875A789, 0x298FA2ED};
+    0xB111DA7A, 0x2FA120B9, 0x66CC2293, 0xE6431588, 0x6B05F9B0, 0x2FB0D1AD, 0x5CBE87D0, 0x44D34EE5, 0xF875A789, 0x298FA2ED, 0x5855DF5A, 0xDDD8C23F, 0x31C2B9CB, 0x9309953A};
 static const uint32_t kUpToo[] = {0x7B1F3FB6, 0x4AE701A8, 0xECDD9D8F, 0x70B2D926, 0xA8070EB7};
-static const uint32_t kCoverStyles[] = {0xCE4E8220, 0xA4375B98, 0xEEE154A4, 0x478E34C7, 0xBAB4CA31, 0x33B20E84, 0x607C21A3, 0x93D50554};
+static const uint32_t kCoverStyles[] = {0xCE4E8220, 0xA4375B98, 0xEEE154A4, 0x478E34C7, 0xBAB4CA31, 0x33B20E84, 0x607C21A3, 0x93D50554, 0x454FC4BF, 0x8A1B40F1, 0x9B5E7342};
 static const uint32_t kOneHanded = 0x621CB850, kPistolKind = 0x74D02303;
-static const uint32_t kHold = 0x981F195B, kAim = 0xB01E2F36, kAimScope = 0x1F007C10;
+static const uint32_t kHold = 0x981F195B, kHoldAgain = 0x4CFE69A8, kAimAgain = 0x579E38FB, kReloadAgain = 0x0844A54E, kAim = 0xB01E2F36, kAimScope = 0x1F007C10;
 static const uint32_t kReadyFire = 0xEC779593, kReadyFireSupp = 0x414A6D43, kReadyAim = 0x3741840E, kReadyAimSupp = 0xEA351A7B, kReadyFireScope = 0x09239338, kReload = 0x5DA46B68, kReloadSupp = 0x4A79916B, kReloadHold = 0xAE2016C6, kUp = 0x19B350AA, kUpSupp = 0x82558548;
 static const struct { uint32_t state; const char* name; } kStates[] = {
-    {kHold, "carrying"}, {kAim, "aiming"}, {0x685AA5CD, "firing"}, {0x374DA6E4, "aiming, relaxed"}, {0xEB797090, "aiming, passive"},
+    {kHold, "carrying"}, {kHoldAgain, "carrying, repositioning"}, {kAim, "aiming"}, {0x685AA5CD, "firing"}, {0x374DA6E4, "aiming, relaxed"}, {0xEB797090, "aiming, passive"},
     {0x9340093C, "aiming, primed"}, {0xD6EA9657, "D6EA9657"}, {0x2739E59B, "2739E59B"}, {kReadyFire, "getting ready to fire"}, {kReadyFireSupp, "getting ready to fire on"},
-    {kReadyAim, "getting ready to aim"}, {kReadyAimSupp, "getting ready to aim on"}, {kAimScope, "aiming through the scope"}, {kReadyFireScope, "getting ready to fire through the scope"},
-    {kUp, "holding it up"}, {kUpSupp, "holding it up, firing"}, {kReload, "reloading"}, {kReloadSupp, "reloading, firing"}, {kReloadHold, "reloading, carrying"}};
-static const int kCarried = 1, kAimed = 14, kHeldUp = 16, kReloaded = int(std::size(kStates));
+    {kReadyAim, "getting ready to aim"}, {kReadyAimSupp, "getting ready to aim on"}, {kAimScope, "aiming through the scope"}, {kReadyFireScope, "getting ready to fire through the scope"}, {kAimAgain, "aiming, repositioning"},
+    {kUp, "holding it up"}, {kUpSupp, "holding it up, firing"}, {kReload, "reloading"}, {kReloadSupp, "reloading, firing"}, {kReloadHold, "reloading, carrying"}, {kReloadAgain, "reloading, repositioning"}};
+static const int kCarried = 2, kAimed = 16, kHeldUp = 18, kReloaded = int(std::size(kStates));
+
 static const Hash kPistol = 0x18D5FA97, kRevolver = 0xBE5B8969, kStunGun = 0x29268262, kHeavy = 0xA27A4F9F, kThrown = 0x5C4C5883, kMelee = 0xD49321D4, kSniper = 0xB7BBD827;
 
 // ---- State ----
@@ -77,6 +81,7 @@ static struct Settings {
     bool whenHandBusy = true, pistolsFromHip = true, pistolsTwoHands = true, reloadOneHanded = true;
 } set;
 static Mode mode = Normal;
+
 enum : uint32_t { kOne = 1, kHandsFree = 2, kSteps = 4, kCarry = 8, kLongGun = 16, kHip = 32, kToTwo = 64 };
 static std::atomic<uint32_t> rules;
 static std::atomic<bool> carry, leaving, loadOne;
@@ -86,7 +91,9 @@ static std::atomic<int> inside;
 static std::atomic<unsigned> hipped, aimed, armLeft, changed, walls, posed[std::size(kStates)], asked[std::size(kStates)], without[std::size(kStates)];
 static std::atomic<uint32_t> otherState, otherUse;
 static std::atomic<uint32_t> kindSeen, posesNow[std::size(kStates)], movesNow[std::size(kStates)], stepSeen;
-static std::atomic<uint32_t> styleWas, styleIs, styleOther, bothSteps;
+static std::atomic<uint32_t> styleWas, styleIs, styleOther, styleNow, bothSteps;
+enum Why { ItsState = 1, ItsHands, ItsCarry, ItsPoses, Lying, OtherKind };
+static std::atomic<uint32_t> bothWhy, bothState, bothHands;
 struct Inside { Inside() { ++inside; } ~Inside() { --inside; } };
 
 template <typename... A>
@@ -103,7 +110,6 @@ static bool known(const Target& f) {
     return memRead(game(f.at), now, f.size) && !memcmp(now, f.start.data(), f.size);
 }
 
-// ---- Hooks ----
 static struct Jump { LONG64* at; LONG64 was, is; } jumps[13];
 static int jumpCount, loadersHooks[13], loadersCount;
 static SRWLOCK jumpLock = SRWLOCK_INIT;
@@ -243,34 +249,37 @@ static const char* stateOf(const char* person) {
     return player ? *reinterpret_cast<const char* const*>(player + 0x1EB0) : nullptr;
 }
 
-// ---- One Hand Or Two: Decided Here, For Every Part Of The Mod ----
-static bool stepsWithOneHand(const char* person);
+static unsigned stepsWithOneHand(const char* person);
 
 static const int kNotListed = -1, kNotOne = -2;
 static int placeOf(uint32_t state, uint32_t r) {
-    if (state == kHold) return r & kCarry ? 0 : kNotOne;
-    for (int i = 1; i < int(std::size(kStates)); ++i) if (kStates[i].state == state) return i < int(r >> 8) ? i : (otherState = state, kNotOne);
+    for (int i = 0; i < int(std::size(kStates)); ++i)
+        if (kStates[i].state == state) return i < kCarried ? (r & kCarry ? i : kNotOne) : i < int(r >> 8) ? i : (otherState = state, kNotOne);
     otherState = state;
     return kNotListed;
 }
+
+static bool carried(int at) { return at >= 0 && at < kCarried; }
 
 static bool meant(const char* state, uint32_t r) { const uint32_t kind = at32(state, 0xE0); return r & kLongGun ? kind != kPistolKind : !isLong(kind); }
 
 static int placeNow(const char* person, const char* state, uint32_t r) {
     if (!(r & kOne) || !state || !meant(state, r) || lying()) return kNotOne;
     const int at = placeOf(at32(state, 0xE8), r);
-    return at >= kHeldUp && !(loadOne && stepsWithOneHand(person)) ? kNotOne : at;
+    return at >= kHeldUp && !(loadOne && stepsWithOneHand(person) & 1) ? kNotOne : at;
 }
 
 static void answered(std::atomic<uint64_t>& answer, bool one) { answer = GetTickCount64() << 1 | uint64_t(one); }
 
 static const ULONGLONG kPoseHolds = 300, kCarryHolds = 1000;
 static bool carriedInBoth() { const uint64_t way = carryAnswer; return !(way & 1) && GetTickCount64() - (way >> 1) < kCarryHolds; }
+static bool notAsking(const char* state) { return state[0x487] || state[0x488] || state[0x489]; }
 static bool oneNow(const char* person, const char* state) {
     const int at = placeNow(person, state, rules);
     if (at == kNotOne) return false;
     const uint64_t pose = poseAnswer;
-    const bool one = (at || !carriedInBoth()) && (GetTickCount64() - (pose >> 1) < kPoseHolds ? pose & 1 : at >= 0);
+    const bool holds = notAsking(state) || GetTickCount64() - (pose >> 1) < kPoseHolds;
+    const bool one = !(carried(at) && carriedInBoth()) && (holds ? pose & 1 : at >= 0);
     if (at >= 0 && at < kHeldUp) loadOne = one;
     return one;
 }
@@ -284,7 +293,7 @@ static uintptr_t gripSeen(char* weapons, char* state, uintptr_t how) {
     const char* const person = reinterpret_cast<const char*>(*reinterpret_cast<const uintptr_t*>(weapons + 8) & ~uintptr_t(15));
     if (!state || !isPlayer(person)) return result;
     const uint32_t now = at32(state, 0xE8);
-    if (now == kReload || now == kReloadSupp || now == kReloadHold) loadingUntil = GetTickCount64() + 100;
+    if (now == kReload || now == kReloadSupp || now == kReloadHold || now == kReloadAgain) loadingUntil = GetTickCount64() + 100;
     else loadingUntil = 0;
     if (oneNow(person, state)) {
         *reinterpret_cast<uint32_t*>(weapons + 0x17FC) = kOneHanded;
@@ -303,13 +312,14 @@ static uintptr_t styleSeen(const char* query, uint32_t* way, const char* list, c
     const char* const about = *reinterpret_cast<const char* const*>(query + 0x48);
     const char* const person = about ? reinterpret_cast<const char* (*)(const char*, uint32_t)>(game(kPersonIn))(about, 0) : nullptr;
     if (!isPlayer(person)) return result;
+    styleNow = was;
     const char* const state = stateOf(person);
     const int at = placeNow(person, state, r);
     const bool crouching = isIn(kCrouchingStyles, was);
     if (was == kUpInOneHand || was == kUpCrouching || isIn(kUpToo, was)) return answered(carryAnswer, true), result;
     if (isIn(kCoverStyles, was)) return answered(carryAnswer, false), result;
     if (!crouching && !isIn(kStandingStyles, was)) return styleOther = was, result;
-    if (at == kNotOne || (at && !oneNow(person, state))) return result;
+    if (at == kNotOne || (!carried(at) && !oneNow(person, state))) return result;
     typedef const char* (*StyleIn)(const char*, uint32_t);
     const char* const all = *reinterpret_cast<const char* const*>(ways + 0x50);
     const auto has = [&](uint32_t x) { return all && reinterpret_cast<StyleIn>(game(kStyleIn))(all, x); };
@@ -416,7 +426,8 @@ static bool closestChange(ChangeAsked& what) {
     for (const auto& x : kOnlyBothHands) if (what.is[x.at] == x.is) what.is[x.at] = kNoAnswer, left = true;
     if (from == kReloadHold || to == kReloadHold) return from = kReadyAim, to = kReadyFire, true;
     const auto aiming = [](uint32_t state, uint32_t other) {
-        return ((other == kHold || other == kReload) && (state == kAimScope || state == kReadyFireScope)) || (other == kReload && state == kReadyFire) ? kAim : state;
+        const bool loading = other == kReload || other == kReloadAgain, resting = loading || other == kHold || other == kHoldAgain;
+        return (resting && (state == kAimScope || state == kReadyFireScope)) || (loading && state == kReadyFire) ? kAim : state;
     };
     from = aiming(wasFrom, wasTo), to = aiming(wasTo, wasFrom);
     return left || from != wasFrom || to != wasTo;
@@ -477,18 +488,19 @@ static uintptr_t askSeen(const char* table, const char* about, Asked* what, char
     const uint32_t hands = what->is[kHandsAsked];
     if (!hands) return result;
     if (hands == kCarrying) return aboutPoses && at >= 0 ? answered(poseAnswer, true) : void(), result;
-    if (at == kNotOne) return aboutPoses ? answered(poseAnswer, false) : void(), result;
+    const auto both = [&](Why why) { if (aboutPoses) answered(poseAnswer, false), bothWhy = why, bothState = at32(state, 0xE8), bothHands = hands; return result; };
+    if (at == kNotOne) return both(lying() ? Lying : !meant(state, r) ? OtherKind : ItsState);
 
     Asked want = *what;
     for (const auto& [n, place] : {std::pair{0u, 0xD8u}, {kKindAsked, 0xE0u}, {kStateAsked, 0xE8u}}) if (const uint32_t is = at32(state, place)) want.is[n] = is;
     if (const uint32_t kind = at32(state, 0xE0)) kindSeen = kind;
-    if (at == kNotListed) return aboutPoses && gameHas(poses, moves, want) ? answered(poseAnswer, false) : void(), result;
-    if (!isIn(kFreeHands, hands)) return otherUse = hands, aboutPoses ? answered(poseAnswer, false) : void(), result;
-    if (aboutPoses ? !at && carriedInBoth() : !oneNow(person, state)) return aboutPoses ? answered(poseAnswer, false) : void(), result;
+    if (at == kNotListed) return aboutPoses && gameHas(poses, moves, want) ? both(ItsState) : result;
+    if (!isIn(kFreeHands, hands)) return otherUse = hands, both(ItsHands);
+    if (aboutPoses ? carried(at) && carriedInBoth() : !oneNow(person, state)) return both(ItsCarry);
     want.is[kHandsAsked] = kCarrying;
     const bool has = gameHas(poses, moves, want);
-    if (aboutPoses) answered(poseAnswer, has);
-    if (!has) return ++without[at], result;
+    if (!has) return ++without[at], both(ItsPoses);
+    if (aboutPoses) answered(poseAnswer, true);
     what->is[kHandsAsked] = kCarrying;
     ++asked[at];
     return result;
@@ -497,7 +509,8 @@ static uintptr_t askSeen(const char* table, const char* about, Asked* what, char
 static std::atomic<const StepAsked*> ownQuestion;
 alignas(32) static const char kAnything[32] = {};
 typedef const char* (*FindStep)(const char*, const StepAsked*, const void*);
-static bool gunHasSteps(const char* person) {
+enum Steps : unsigned { NoSteps = 0, AllSteps = 1, ItsPump = 2 };
+static unsigned stepsOfGun(const char* person) {
     typedef char* (*GunsOf)(uint32_t);
     typedef const char* (*GunIn)(char*, int);
     typedef void (*StepQuestion)(const char*, const char*, uint32_t, uint32_t, StepAsked*, const char*);
@@ -506,9 +519,9 @@ static bool gunHasSteps(const char* person) {
     const char* const all = tableNamed(kStepTable, 0x80);
     const char* about = gun && all ? *reinterpret_cast<const char* const*>(gun + 0x28) : nullptr;
     about = about ? *reinterpret_cast<const char* const*>(about + 0x28) : nullptr;
-    if (!about) return false;
+    if (!about) return NoSteps;
     const uint64_t name = at32(about, 0x20);
-    if (const uint64_t last = stepAnswer; last >> 1 == name) return last & 1;
+    if (const uint64_t last = stepAnswer; last >> 2 == name) return last & 3;
     StepAsked what{11, 11, {}};
     ownQuestion = &what;
     reinterpret_cast<StepQuestion>(game(kStepQuestion))(person, gun, kInHand, kLoading[0], &what, nullptr);
@@ -521,14 +534,16 @@ static bool gunHasSteps(const char* person) {
     bool one = true;
     for (const uint32_t speed : {what.is[kSpeedAsked], kOneByOne})
         for (const uint32_t step : kLoading) one = one && (has(step, speed, kOneHandAlone) || !(has(step, speed, kOneHandUp) || has(step, speed, kBothHands)));
-    stepAnswer = name << 1 | uint64_t(one);
+    const unsigned steps = (one ? AllSteps : NoSteps) | (has(kPump, what.is[kSpeedAsked], kOneHandAlone) ? ItsPump : NoSteps);
+    stepAnswer = name << 2 | steps;
     if (!one) bothSteps = uint32_t(name);
-    return one;
+    return steps;
 }
-static bool stepsWithOneHand(const char* person) { return rules & kSteps && !lying() && isPlayer(person) && gunHasSteps(person); }
+static unsigned stepsWithOneHand(const char* person) { return rules & kSteps && !lying() && isPlayer(person) ? stepsOfGun(person) : NoSteps; }
 
-static bool stepNow(const char* person) {
-    if (!stepsWithOneHand(person)) return false;
+static bool stepNow(const char* person, uint32_t step) {
+    const unsigned steps = stepsWithOneHand(person);
+    if (!(step == kPump ? steps : steps & AllSteps)) return false;
     const char* const state = stateOf(person);
     const int at = placeNow(person, state, rules);
     return at >= kHeldUp || (at != kNotOne && oneNow(person, state));
@@ -542,7 +557,7 @@ static uintptr_t armInUseSeen(const char* condition, char* about) {
     const uint32_t which = at32(condition, 0x14);
     if ((result & 0xFF) || !(rules & kSteps) || (which != kOnlyLeftInUse && which != kOnlyRightInUse)) return result;
     const char* const person = reinterpret_cast<const char* (*)(char*, uint32_t)>(game(kPersonIn))(about, at32(condition, 0x10));
-    if (!stepNow(person)) return result;
+    if (!stepNow(person, kPump)) return result;
     const bool right = reinterpret_cast<uint32_t (*)(uint32_t, char)>(game(kGunHand))(numberOf(person), 0) == kRight;
     return which == (right ? kOnlyLeftInUse : kOnlyRightInUse) ? 1 : result;
 }
@@ -556,7 +571,7 @@ static uintptr_t askStepSeen(const char* table, const char* about, StepAsked* wh
     const uint32_t grip = what->is[kGripAsked];
     if (grip && grip != kNoAnswer && grip != kOneHandUp && grip != kBothHands) return result;
     const char* const all = tableNamed(kStepTable, 0x80);
-    if (!all || table != all + 0x50 || !stepNow(*reinterpret_cast<const char* const*>(about + 0x20))) return result;
+    if (!all || table != all + 0x50 || !stepNow(*reinterpret_cast<const char* const*>(about + 0x20), what->is[kStepAsked])) return result;
     StepAsked want = *what;
     want.is[kGripAsked] = kOneHandAlone;
     if (reinterpret_cast<FindStep>(game(kFindStep))(all, &want, kAnything)) what->is[kGripAsked] = kOneHandAlone, stepSeen = what->is[kStepAsked];
@@ -579,29 +594,26 @@ static uintptr_t leftHandSeen(const char* person, void* how) {
 }
 
 // ---- The Player's Gun ----
-
 enum Gun { None, Small, Long, Sniper };
 static bool oneHandedGun;
 static Hash held, heldGroup;
 
 static Gun gunOf(const Entity& me) {
-    if (!me.valid() || !ENTITY::DOES_ENTITY_EXIST(me) || ENTITY::IS_ENTITY_DEAD(me)) return None;
-    if (!WEAPON::IS_PED_ARMED(me, 4) || PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE)) return None;
-    uint64_t weapon = 0;
-    WEAPON::GET_CURRENT_PED_WEAPON(me, reinterpret_cast<Any>(&weapon), 0, FALSE);
-    const Hash gun = Hash(weapon), group = gun ? WEAPON::GET_WEAPONTYPE_GROUP(gun) : 0;
+    if (!me.valid() || !exists(me) || isDead(me)) return None;
+    if (!isArmed(me, 4) || isInVehicle(me)) return None;
+    const Hash gun = gunOfPerson(me), group = gun ? groupOf(gun) : 0;
     held = gun, heldGroup = group;
     if (!gun || group == kHeavy || group == kThrown || group == kMelee) return None;
     const bool pistol = group == kPistol || group == kRevolver || group == kStunGun;
-    oneHandedGun = pistol || WEAPON::_IS_WEAPON_ONE_HANDED(gun);
+    oneHandedGun = pistol || isOneHanded(gun);
     return pistol ? Small : group == kSniper ? Sniper : Long;
 }
 
 static bool leftHandBusy(const Entity& me) {
     static bool busy;
     static ULONGLONG same;
-    const Entity in = ENTITY::_0xECDA45FE2912BC38(me);
-    const bool is = in.valid() && in != WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX(me, 0);
+    const Entity in = inLeftHand(me);
+    const bool is = in.valid() && in != gunObject(me);
     const ULONGLONG now = GetTickCount64();
     if (is == busy || (is && loadingNow())) return same = now, busy;
     return now - same < 400 ? busy : (same = now, busy = is);
@@ -759,7 +771,7 @@ static void run() {
         for (;;) scriptWait(60000);
     }
     mode = Mode(set.start);
-    log("One Handed On Demand 1.0.0 (built " __DATE__ " " __TIME__ "): running, key %s, %s. One hand, with the gun's own poses: %s. Carried in one hand: %s. Pump and reload with one hand: %s. Left hand off the gun: %s. Pistols from the hip: %s. Shooting with two hands: %s", plain(nameOf(set.key)).c_str(),
+    log("One Handed On Demand 1.0.0 by Aciseus (built " __DATE__ " " __TIME__ "): running, key %s, %s. One hand, with the gun's own poses: %s. Carried in one hand: %s. Pump and reload with one hand: %s. Left hand off the gun: %s. Pistols from the hip: %s. Shooting with two hands: %s", plain(nameOf(set.key)).c_str(),
         mode == OneHand ? "one hand" : mode == TwoHands ? "two hands" : "normal", grips ? "ready" : "NOT possible", carries ? "ready" : "NOT possible", reloads ? "ready" : "NOT possible", arms ? "ready" : "NOT possible", hips ? "ready" : "NOT possible", aims ? "ready" : "NOT possible");
     bool told[5] = {}, inHand[std::size(kStates)] = {}, forOne[std::size(kStates)] = {}, forNone[std::size(kStates)] = {}, busy = false;
     uint32_t use = 0, taken[2][std::size(kStates)] = {};
@@ -767,21 +779,24 @@ static void run() {
     Hash last = 0;
     uint32_t others[24] = {}, stepsTold[16] = {};
     int othersCount = 0, stepsCount = 0, stylesCount = 0;
-    uint32_t stylesTold[40] = {}, bothTold = 0;
+    uint32_t stylesTold[40] = {}, stepsGun = 0;
+    std::array<uint32_t, 4> bothTold[40] = {};
+    int bothCount = 0;
+    ULONGLONG bothSince = 0;
     for (ULONGLONG looked = GetTickCount64();; scriptWait(0)) {
         if (const ULONGLONG t = GetTickCount64(); t - looked > 1000) looked = t, settings(true);
         keys();
-        const Entity me = PLAYER::PLAYER_PED_ID();
+        const Entity me = thePlayer();
         const Gun gun = gunOf(me);
         const char* const kind = gun == Small ? "pistol" : gun == Sniper ? "sniper rifle" : gun == Long ? "long gun" : "left alone";
         const bool full = gun != None && set.whenHandBusy && leftHandBusy(me);
         if (full != busy && (busy = full)) log("One Handed On Demand: something is in the left hand");
         const bool one = grips && gun != None && (mode == OneHand || full);
         const bool pistolAtHip = hips && gun == Small && mode == OneHand && set.pistolsFromHip;
-        const bool alone = reloads && gun == Long && set.reloadOneHanded;
-        const int reach = gun == Sniper ? kCarried : gun != Long ? kAimed : alone ? kReloaded : kHeldUp;
-        const bool two = aims && mode == TwoHands && gun != None && oneHandedGun && !full && set.pistolsTwoHands;
         const bool large = gun == Long || gun == Sniper;
+        const bool alone = reloads && large && set.reloadOneHanded;
+        const int reach = !large ? kAimed : alone ? kReloaded : kHeldUp;
+        const bool two = aims && mode == TwoHands && gun != None && oneHandedGun && !full && set.pistolsTwoHands;
         const uint32_t now = (one ? kOne | (pistolAtHip ? 0 : kHandsFree) | (alone ? kSteps : 0) | (carry && (carries || !large) ? kCarry : 0) | uint32_t(reach) << 8 : 0) |
                              (pistolAtHip ? kHip : 0) | (large ? kLongGun : 0) | (two ? kToTwo : 0);
         static Hash rulesFor;
@@ -806,7 +821,18 @@ static void run() {
         }
         if (const uint32_t w = styleOther.exchange(0); w && std::find(stylesTold, stylesTold + stylesCount, w) == stylesTold + stylesCount && stylesCount < int(std::size(stylesTold)))
             stylesTold[stylesCount++] = w, log("One Handed On Demand: way to move %08X left as it is (%s)", w, kind);
-        if (const uint32_t g = bothSteps.exchange(0); g && g != bothTold) bothTold = g, log("One Handed On Demand: the game loads gun %08X only with both hands (%s)", g, kind);
+        const uint64_t answer = poseAnswer;
+        const ULONGLONG t = GetTickCount64();
+        if (!(rules & kHandsFree) || !answer || answer & 1) bothSince = t;
+        else if (t - bothSince > 500 && bothCount < int(std::size(bothTold))) {
+            const std::array<uint32_t, 4> now{bothWhy, bothState, bothHands, bothWhy == ItsCarry ? uint32_t(styleNow) : 0};
+            static const char* const kWhy[] = {"", "its weapon state", "what the hands are in use for", "the way to walk with it", "no one-handed poses", "lying down", "another kind of gun"};
+            if (std::find(bothTold, bothTold + bothCount, now) == bothTold + bothCount) {
+                bothTold[bothCount++] = now;
+                log("One Handed On Demand: both hands stay on the gun because of %s: weapon state %08X, hands %08X, way %08X, gun %08X, kind %08X (%s)", kWhy[now[0]], now[1], now[2], unsigned(styleNow), unsigned(held), unsigned(kindSeen), kind);
+            }
+        }
+        if (const uint32_t g = bothSteps.exchange(0); g && g != stepsGun) stepsGun = g, log("One Handed On Demand: the game loads gun %08X only with both hands (%s)", g, kind);
         if (const uint32_t s = otherState.exchange(0); s && othersCount < int(std::size(others)) && std::find(others, others + othersCount, s) == others + othersCount) others[othersCount++] = s, log("One Handed On Demand: left to the game in weapon state %08X (%s)", s, kind);
         if (const uint32_t s = stepSeen.exchange(0); s && stepsCount < int(std::size(stepsTold)) && std::find(stepsTold, stepsTold + stepsCount, s) == stepsTold + stepsCount) stepsTold[stepsCount++] = s, log("One Handed On Demand: one hand for step %08X of the gun%s (%s)", s, s == kPump ? ", the pump or bolt" : "", kind);
         if (hipped && !std::exchange(told[0], true)) log("One Handed On Demand: aimed from the hip (%s)", kind);
